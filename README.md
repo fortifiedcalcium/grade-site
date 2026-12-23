@@ -100,7 +100,10 @@ student sign-in now uses the new `get_records` function.
 **Email** column (or use **Import emails (CSV)** next to it, with "Student no." and "Email" columns), write the message, press
 **Send a test to me**, then **Send PINs**. Students already emailed are skipped unless you untick the box; changing a
 student's email or resetting their PIN makes them "not emailed" again. A student's email is stored with the student (the `students`
-table), which only instructors can read.
+table), which only instructors can read. **Preview the email** shows what students will see, with a sample PIN.
+
+The look is in `src/lib/emaildesign.js` and its pictures in `public/email` (they load from the live site, so deploy before sending). The
+message stays yours to edit: its lines `Student number: {{Student no.}}` and `PIN: {{PIN}}` become the box, and `Website: {{Link}}` the button.
 
 One-time setup by whoever runs the Supabase project (instructors need nothing else):
 

@@ -1,5 +1,6 @@
 import { firstName } from "./mailmerge.js";
 import { studentNo } from "./keys.js";
+import { designEmail } from "./emaildesign.js";
 
 /* Emailing PINs from the app (the Edge Function in supabase/functions/send-pins does the sending).
    Everything here is plain functions so it can be tested without a browser or a mail provider. */
@@ -11,14 +12,26 @@ export const DEFAULT_TEMPLATE = {
   pattern: "",
   body:
     "Hi {{First name}},\n\n" +
+    "You can now check your grades and take your quizzes for {{Section}} online. Sign in with these:\n\n" +
+    "Student number: {{Student no.}}\n" +
+    "PIN: {{PIN}}\n" +
+    "Website: {{Link}}\n\n" +
+    "Keep your PIN private. Anyone who has it can see your grades. If you get a different PIN for another section, keep both. " +
+    "Lost it? Reply to this email and I will send a new one.\n\n" +
+    "Regards,\nYour instructor",
+};
+
+/* The message before the email had a design. A browser that saved it unchanged gets the current one instead. */
+const FIRST_BODY =
+    "Hi {{First name}},\n\n" +
     "You can now sign in to the ALAB Student Portal to check your grades and take your quizzes for {{Section}}.\n\n" +
     "Website: {{Link}}\n" +
     "Student number: {{Student no.}}\n" +
     "PIN: {{PIN}}\n\n" +
     "Enter your student number and PIN, then press Sign in. Keep your PIN private and do not share it with anyone. " +
     "If you get a different PIN for another section, keep both. If you lose your PIN, reply to this email and I will issue a new one.\n\n" +
-    "Regards,\nYour instructor",
-};
+    "Regards,\nYour instructor";
+export const upgradeTemplate = (saved) => ({ ...DEFAULT_TEMPLATE, ...saved, ...(saved && saved.body === FIRST_BODY ? { body: DEFAULT_TEMPLATE.body } : {}) });
 
 export const PLACEHOLDERS = ["First name", "Name", "Student no.", "Section", "PIN", "Link"];
 export const MAX_BATCH = 25;
@@ -36,7 +49,6 @@ export function emailFor(email, studentId, pattern) {
   return "";
 }
 
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const TOKEN = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
 export function valuesFor(id, r, sections, link) {
@@ -49,22 +61,9 @@ export const unknownPlaceholders = (text, values) =>
 
 export const renderText = (text, values) => String(text).replace(TOKEN, (_, n) => String(values[n.trim().toLowerCase()] ?? ""));
 
-/* values are escaped (a name with & or < cannot break the email) and the PIN is shown in bold */
-export function renderHtml(text, values) {
-  const html = esc(text)
-    .replace(TOKEN, (_, n) => {
-      const key = n.trim().toLowerCase();
-      const v = esc(values[key] ?? "");
-      return key === "pin" ? '<b style="font-family:Consolas,Menlo,monospace;font-size:16px;letter-spacing:2px;">' + v + "</b>" : v;
-    })
-    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')
-    .replace(/\r?\n/g, "<br>");
-  return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;">' + html + "</div>";
-}
-
 export function renderMessage(template, id, r, sections, link, to) {
   const values = valuesFor(id, r, sections, link);
-  return { id, to, subject: renderText(template.subject, values), text: renderText(template.body, values), html: renderHtml(template.body, values) };
+  return { id, to, subject: renderText(template.subject, values), text: renderText(template.body, values), html: designEmail(template.body, values) };
 }
 
 /* ids: the students to email (in order). Students with no usable email or no PIN are skipped with a reason.

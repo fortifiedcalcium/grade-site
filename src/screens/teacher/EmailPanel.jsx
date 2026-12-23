@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from "react";
 import Busy from "../../Busy.jsx";
+import Icon from "../../Icon.jsx";
 import { ask, tellFailed } from "../../Dialog.jsx";
 import { markEmailed, sendPinEmails } from "../../lib/db.js";
-import { DEFAULT_TEMPLATE, PLACEHOLDERS, MAX_BATCH, buildPlan, renderMessage, isValidEmail } from "../../lib/emailpins.js";
+import { DEFAULT_TEMPLATE, PLACEHOLDERS, MAX_BATCH, buildPlan, renderMessage, isValidEmail, upgradeTemplate } from "../../lib/emailpins.js";
 
 const KEY = "pin-email-template";
 const loadTemplate = () => {
-  try { return { ...DEFAULT_TEMPLATE, ...JSON.parse(window.localStorage.getItem(KEY) || "{}") }; } catch { return { ...DEFAULT_TEMPLATE }; }
+  try { return upgradeTemplate(JSON.parse(window.localStorage.getItem(KEY) || "{}")); } catch { return { ...DEFAULT_TEMPLATE }; }
 };
 const storeTemplate = (t) => { try { window.localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* storage blocked */ } };
 
@@ -30,6 +31,14 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
 
   const plan = useMemo(() => buildPlan({ roster, sections, ids, template: t, link, onlyUnsent }), [roster, sections, ids, t, link, onlyUnsent]);
   const noEmail = plan.skipped.filter((s) => s.reason === "no valid email").length;
+
+  /* what a student will see, with a made-up PIN so a real one is never on the instructor's screen */
+  const [preview, setPreview] = useState(false);
+  const sample = useMemo(() => {
+    if (!preview) return null;
+    const id = ids.find((i) => roster[i]);
+    return renderMessage(t, id || "2026-00001", { ...(id ? roster[id] : { name: "Dela Cruz, Juan", sec: activeId }), pin: "ABC123" }, sections, link, "");
+  }, [preview, t, ids, roster, sections, activeId, link]);
 
   const run = async (fn) => { setBusy(true); setLog(""); try { await fn(); } catch (e) { setLog(e.message || "Something went wrong."); tellFailed("That did not work", e); } finally { setBusy(false); } };
   const askFirst = async (d) => { setBusy(false); const ok = await ask(d); if (ok) setBusy(true); return ok; };   // no "please wait" box behind the question
@@ -101,7 +110,14 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
       <label className="inline" style={{ display: "block" }}>Message
         <textarea style={{ width: "100%", minHeight: 190 }} value={t.body} onChange={set("body")} />
       </label>
-      <p className="muted small">Placeholders: {PLACEHOLDERS.map((p) => "{{" + p + "}}").join("  ")}. Replace "Your instructor" with your name.</p>
+      <p className="muted small">Placeholders: {PLACEHOLDERS.map((p) => "{{" + p + "}}").join("  ")}. Replace "Your instructor" with your name. The lines with the student number, PIN and website become the box and the button in the email.</p>
+      <p><button type="button" className="btn small" aria-expanded={preview} aria-controls="email-preview" onClick={() => setPreview(!preview)}><Icon name="eye" /> {preview ? "Hide preview" : "Preview the email"}</button></p>
+      {sample && (
+        <div className="email-preview" id="email-preview">
+          <p className="small"><strong>{sample.subject}</strong><br /><span className="muted">Sample PIN. Students get their own.</span></p>
+          <iframe title="Email preview" sandbox="allow-same-origin" srcDoc={sample.html} />{/* same origin only so the pictures load; scripts stay off */}
+        </div>
+      )}
       <p>
         <strong>{plan.ready.length}</strong> ready to send
         {plan.skipped.length > 0 && <> · {noEmail} without a valid email · {plan.skipped.length - noEmail} skipped</>}

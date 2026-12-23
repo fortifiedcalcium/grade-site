@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
-import { buildPlan, emailFor, isValidEmail, parseEmailCsv, renderHtml, renderText, DEFAULT_TEMPLATE } from "../src/lib/emailpins.js";
+import { buildPlan, emailFor, isValidEmail, parseEmailCsv, renderText, upgradeTemplate, DEFAULT_TEMPLATE } from "../src/lib/emailpins.js";
+import { existsSync } from "node:fs";
+import { designEmail } from "../src/lib/emaildesign.js";
 
 const sections = { a: { name: "BSIT 3-A" } };
 const roster = {
@@ -20,11 +23,34 @@ describe("emailing PINs", () => {
   it("fills placeholders, escapes html and bolds the PIN", () => {
     const v = { "first name": "A&B", pin: "X1" };
     expect(renderText("Hi {{First name}} {{ PIN }}", v)).toBe("Hi A&B X1");
-    const h = renderHtml("Hi {{First name}} {{PIN}}\nsee https://x.y", v);
+    const h = designEmail("Hi {{First name}} {{PIN}}\nsee https://x.y", v);
     expect(h).toContain("A&amp;B");
     expect(h).toContain("<b ");
     expect(h).toContain("<br>");
-    expect(h).toContain('<a href="https://x.y">');
+    expect(h).toContain('<a href="https://x.y"');
+  });
+  it("puts the student number and PIN in the box, the link in the button, and keeps the rest of the message", () => {
+    const [m] = buildPlan({ roster, sections, ids: ["S1"], template: DEFAULT_TEMPLATE, link }).ready;
+    const doc = new DOMParser().parseFromString(m.html, "text/html");
+    expect(doc.querySelectorAll(".pin")).toHaveLength(1);
+    expect(doc.querySelector(".pin").textContent).toBe("AAA111");
+    const button = [...doc.querySelectorAll("a")].find((a) => a.textContent === "Open the portal");
+    expect(button.getAttribute("href")).toBe(link);
+    for (const words of ["S1", "BSIT 3-A", "How to sign in", "Keep your PIN private.", "Your instructor", "Not an official Bulacan State University website."]) expect(doc.body.textContent).toContain(words);
+    expect(m.html).not.toMatch(/\{\{|undefined/);
+    expect(doc.querySelector("div").textContent).not.toContain("AAA111");   // the inbox preview line never shows the PIN
+    for (const img of doc.querySelectorAll("img")) { expect(img.alt).not.toBe(""); expect(existsSync("public" + img.getAttribute("src").replace(link, ""))).toBe(true); }
+    expect(m.html.length).toBeLessThan(40000);   // send-pins cuts longer ones
+  });
+  it("a message in the instructor's own words still shows the PIN, and values cannot add markup", () => {
+    const h = designEmail("Hello {{Name}}, your PIN is {{PIN}}.", { name: "<img src=x>", pin: "Z9", link });
+    expect(h).toContain("&lt;img src=x&gt;");
+    expect(h).toContain(">Z9</b>");
+    expect(h).not.toContain("How to sign in");
+  });
+  it("replaces the old standard message, never one the instructor changed", () => {
+    expect(upgradeTemplate({ body: "Mine {{PIN}}", sender: "Me" })).toMatchObject({ body: "Mine {{PIN}}", sender: "Me" });
+    expect(upgradeTemplate({}).body).toBe(DEFAULT_TEMPLATE.body);
   });
   it("plans who gets an email, with reasons for the rest", () => {
     const p = buildPlan({ roster, sections, ids: ["S1", "S2", "S3"], template: DEFAULT_TEMPLATE, link, onlyUnsent: true });

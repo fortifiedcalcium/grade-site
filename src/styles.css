@@ -368,6 +368,7 @@ fieldset > legend { font-weight: 700; padding: 0; float: left; width: 100%; marg
 .meter-track { flex: 1; height: 12px; min-width: 60px; background: var(--t1); border-radius: 6px; overflow: hidden; }
 .meter-track > span { display: block; height: 100%; background: var(--primary); border-radius: 6px; }
 .meter-text { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.email-preview { margin: 0 0 16px; } .email-preview iframe { display: block; width: 100%; max-width: 700px; height: 640px; border: 1px solid var(--field); border-radius: var(--r-m); background: var(--surface); }
 .names { margin: 6px 0 0; padding-left: 1.25em; font-size: .92rem; }
 .linklike { min-height: 24px; font: inherit; font-weight: 600; text-align: left; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .reason { display: inline-flex; align-items: center; gap: 5px; margin-right: 14px; }
