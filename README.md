@@ -2,7 +2,7 @@
 
 <p>
   <a href="pubmat/1-overview.png"><img src="pubmat/1-overview.png" width="49%" alt="Overview: new and current features of the student portal"></a>
-  <a href="pubmat/2-whats-new.png"><img src="pubmat/2-whats-new.png" width="49%" alt="What's new: profile pictures, ten color themes and clearer messages"></a>
+  <a href="pubmat/2-whats-new.png"><img src="pubmat/2-whats-new.png" width="49%" alt="What's new: profile pictures, ten color themes, 3D icons and clearer messages"></a>
   <a href="pubmat/3-still-here.png"><img src="pubmat/3-still-here.png" width="49%" alt="Still here: final grade, every score, grade scale and online quizzes"></a>
   <a href="pubmat/4-for-instructors.png"><img src="pubmat/4-for-instructors.png" width="49%" alt="For instructors: grades, class record import, quizzes, students and PINs"></a>
 </p>
