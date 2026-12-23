@@ -56,7 +56,7 @@ function Privacy() {
       <p>Up to one year after the semester ends, to allow for grade questions and completion of incomplete grades. Your instructor then deletes the section, along with its scores, PINs and quiz answers.</p>
 
       <h2>What stays on your device</h2>
-      <p>Your browser remembers your color theme and accessibility options, and keeps a copy of your answers while a quiz is open so you do not lose them. The portal has no advertising or tracking cookies.</p>
+      <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour, and keeps a copy of your answers while a quiz is open so you do not lose them. The portal has no advertising or tracking cookies.</p>
 
       <h2 id="your-rights">Your data rights</h2>
       <p>Under the Data Privacy Act, you have the right to:</p>

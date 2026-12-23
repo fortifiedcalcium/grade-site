@@ -8,6 +8,7 @@ import Busy from "../Busy.jsx";
 import { Badge, Seal } from "../Shape.jsx";
 import ProfilePicture from "./ProfilePicture.jsx";
 import { tellFailed } from "../Dialog.jsx";
+import GetStarted, { tourSeen } from "../GetStarted.jsx";
 import { getDb } from "../supabase.js";
 import { createStudentApi } from "../lib/db.js";
 import { computeGrade, hasValue, inRecordOrder, isNum, usableScale } from "../lib/grading.js";
@@ -29,7 +30,7 @@ const TABS = [
 ];
 
 /* Same frame as the instructor page: header with the logo, tab bar, then cards and grid tables. */
-export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch = () => {}, busy, initialTab = "summary", quizApi, onQuizSubmitted, photo, onPhoto }) {
+export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch = () => {}, busy, initialTab = "summary", quizApi, onQuizSubmitted, photo, onPhoto, onTour }) {
   const { record, section, meta } = data;
   const [tab, setTab] = useState(initialTab);
   const view = useMemo(() => {
@@ -121,6 +122,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
               {section && section.roomTime && <div><dt>Room / time</dt><dd>{section.roomTime}</dd></div>}
             </dl>
             {record.updated && <p className="muted small">Last updated {fmtDate(record.updated)}</p>}
+            {onTour && <button type="button" className="btn small" onClick={onTour}><Icon name="eye" /> Take the tour</button>}
           </section>
         </div>
       )}
@@ -184,6 +186,9 @@ export default function StudentPortal() {
   const [data, setData] = useState(null);
   const [photo, setPhoto] = useState(undefined);   // see ProfilePicture; it belongs to the student, so it is the same in every section
   const photoKey = data && data.key;
+  const [tour, setTour] = useState(false);
+  const signedIn = !!data;
+  useEffect(() => { if (signedIn && !tourSeen()) setTour(true); }, [signedIn]);   // only right after signing in, so never during a quiz
   useEffect(() => {
     if (!photoKey) { setPhoto(undefined); return undefined; }
     let alive = true;
@@ -235,13 +240,14 @@ export default function StudentPortal() {
     return (
       <>
         <Busy show={busy} text={what} />
+        {tour && <GetStarted onClose={() => setTour(false)} />}
         {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
         <GradeView data={data} busy={busy}
           onRefresh={() => run(async () => keepOthers(await api.refresh(data.key)), "Refreshing your grades…")}
           onSwitch={(key) => run(async () => keepOthers(await api.refresh(key)), "Loading that class…")}
           onAcknowledge={() => run(async () => { await api.acknowledge(data.key); return keepOthers(await api.refresh(data.key)); }, "Saving your acknowledgment…")}
           photo={photo} onPhoto={async (next) => { await api.setPhoto(data.key, next); setPhoto(next); }}
-          quizApi={quizApi}
+          quizApi={quizApi} onTour={() => setTour(true)}
           onQuizSubmitted={() => run(async () => keepOthers(await api.refresh(data.key)), "Updating your grades…")}
           onLogout={logout} />
       </>
@@ -251,6 +257,7 @@ export default function StudentPortal() {
   return (
     <main className="shell narrow">
       <Busy show={busy} text={what} />
+      {tour && <GetStarted onClose={() => setTour(false)} />}
       <form className="card login" onSubmit={submit}>
         <div className="login-mark"><Seal className="large" /><Siklab pose="wave" size={112} /></div>
         <h1>ALAB Student Portal</h1>
@@ -266,6 +273,7 @@ export default function StudentPortal() {
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted small">Your grades are private. Do not share your PIN.<br />What the portal keeps about you: <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>
+        <button type="button" className="btn center" onClick={() => setTour(true)}><Icon name="eye" /> New here? Take the tour</button>
         <a className="btn center" href="/teacher"><Icon name="user" /> Instructor sign in</a>
       </form>
     </main>

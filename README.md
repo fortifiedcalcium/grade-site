@@ -69,6 +69,8 @@ the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it agai
 
 ### Profile pictures
 
+A short tour (`src/GetStarted.jsx`) opens the first time a student signs in on a device; they can open it again from the sign-in page or the Summary tab.
+
 Students can add their own picture by pressing the logo in their header; it then shows there instead of the logo. It is cropped to a
 square and shrunk on their device first to WebP (JPEG on Safari, which cannot make WebP; usually well under 30 KB, without the photo's location data) and stored in `student_photos`, which has no
 public address: only the student (with their key) and the instructors of their sections can see it. Instructors see it beside the name
