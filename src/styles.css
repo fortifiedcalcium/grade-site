@@ -35,7 +35,7 @@ ul:not([class*="tile"], [class*="point"]) > li::marker { color: var(--primary); 
 .login > label > input { margin-top: 9px; } .login > .btn.primary { min-height: 52px; }
 .login > h1, .login > .intro, .login > .center { text-align: center; }
 .login > p { margin: 0; } .login > p:not(.error, .banner) { text-align: center; text-wrap: balance; } .login p a { white-space: nowrap; }
-.remember label { width: fit-content; } .remember p { margin: 6px 0 0 31px; line-height: 1.55; text-align: left; }
+.remember label { width: fit-content; } .remember p { margin: 12px 0 0; padding: 12px 16px; line-height: 1.5; text-wrap: balance; background: var(--t3); color: var(--ink); border-radius: var(--r-m); animation: pop .3s cubic-bezier(.34, 1.4, .64, 1); }
 .login-more { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); }
 .login-more > .btn { padding-left: 8px; padding-right: 8px; text-align: center; }
 

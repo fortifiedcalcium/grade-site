@@ -275,7 +275,7 @@ export default function StudentPortal() {
           <Icon name="key" /> PIN
           <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" autoComplete="current-password" placeholder="6-character PIN" />
         </label>
-        <RememberMe on={keep} onChange={setKeep}>Saves your student number only. Leave it off on a shared computer.</RememberMe>
+        <RememberMe on={keep} onChange={setKeep}>Only your student number is saved, not your PIN. Best for your own device.</RememberMe>
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted login-note">Your grades are private, so keep your PIN to yourself. <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>

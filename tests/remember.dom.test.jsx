@@ -45,6 +45,20 @@ describe("remember me", () => {
     await send();
     expect(localStorage.getItem("remember-student")).toBeNull();
   });
+  it("explains what is saved when the box is ticked, and only then", () => {
+    const note = () => screen.queryByText(/not your PIN/);
+    render(<StudentPortal />);
+    expect(note()).toBeNull();
+    fireEvent.click(tick());
+    expect(note()).toBeTruthy();
+    fireEvent.click(tick());
+    expect(note()).toBeNull();
+    cleanup();
+    localStorage.setItem("remember-student", "S1");
+    render(<StudentPortal />);
+    expect(tick().checked).toBe(true);
+    expect(note()).toBeNull();
+  });
   it("does not keep a student number that did not sign in", async () => {
     login.mockRejectedValue(Object.assign(new Error("x"), { code: "nomatch" }));
     render(<StudentPortal />);
