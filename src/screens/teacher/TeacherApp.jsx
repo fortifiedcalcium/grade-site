@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Tab, TabPanel, Tabs } from "../../Tabs.jsx";
 import Icon from "../../Icon.jsx";
 import Icon3D from "../../Icon3D.jsx";
-import Siklab from "../../Siklab.jsx";
+import Siklab, { Loading } from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
 import { Seal } from "../../Shape.jsx";
 import RememberMe, { remember, remembered } from "../../RememberMe.jsx";
@@ -180,7 +180,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
       {!loading && tab !== "settings" && <RetentionWarning db={db} sections={mine} onOpen={() => setTab("settings")} />}
       {loading ? (
-        <p className="muted">Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</p>
+        <Loading>Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</Loading>
       ) : tab === "grades" ? (
         <GradesTab {...ctx} goImport={() => setTab("import")} />
       ) : tab === "pins" ? (
@@ -228,7 +228,7 @@ export default function TeacherApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, attempt]);
 
-  if (user === undefined) return <main className="shell narrow"><p className="muted">Loading…</p></main>;
+  if (user === undefined) return <main className="shell narrow"><Loading /></main>;
   if (!user) return <SignIn />;
   if (checkError) {
     return (
@@ -246,7 +246,7 @@ export default function TeacherApp() {
       </main>
     );
   }
-  if (admin === undefined) return <main className="shell narrow"><p className="muted">Checking access…</p></main>;
+  if (admin === undefined) return <main className="shell narrow"><Loading>Checking access…</Loading></main>;
   if (!admin) return <NotAdmin user={user} />;
   return <Dashboard user={user} />;
 }

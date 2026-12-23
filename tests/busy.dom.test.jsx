@@ -2,6 +2,8 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, cleanup, act } from "@testing-library/react";
+import { STEPS } from "../src/siklab/poses.js";
+import fs from "node:fs";
 import Busy, { useBusy } from "../src/Busy.jsx";
 
 beforeEach(() => vi.useFakeTimers());
@@ -14,6 +16,7 @@ describe("wait box", () => {
     act(() => { vi.advanceTimersByTime(300); });
     const box = screen.getByRole("alertdialog");
     expect(box.textContent).toContain("Submitting your quiz…");
+    expect(box.querySelector(".siklab").dataset.pose).toBe("run");
     expect(box.getAttribute("aria-busy")).toBe("true");
     expect(box.parentElement).toBe(document.body);                  // drawn over the whole page
   });
@@ -44,6 +47,14 @@ describe("wait box", () => {
     act(() => { vi.advanceTimersByTime(300); });
     expect(document.activeElement).toBe(button);
     button.remove();
+  });
+});
+
+describe("Siklab's run", () => {
+  it("is animated with as many steps as were drawn", () => {
+    const css = fs.readFileSync("src/styles.css", "utf8");
+    expect(css).toContain("steps(" + STEPS + ", jump-none)");
+    expect(css).toContain('run.webp") 0 0 / ' + STEPS * 100 + "% 100%");
   });
 });
 

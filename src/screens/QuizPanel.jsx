@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
-import { Empty } from "../Siklab.jsx";
+import { Empty, Loading } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { ask, dismissDialogs, tell } from "../Dialog.jsx";
 import { answerLabel, fmtClock, presentQuestions } from "../lib/quiz.js";
@@ -385,7 +385,7 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
         </section>
       )}
       {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
-      {list == null && !error && <p className="muted">Loading quizzes…</p>}
+      {list == null && !error && <Loading>Loading quizzes…</Loading>}
       {list && list.length === 0 && <Empty>There are no quizzes for your section right now.</Empty>}
       {(list || []).map((q) => (
         <section className="card" key={q.id}>

@@ -4,6 +4,7 @@ import StudentPortal from "./screens/StudentPortal.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { Backdrop } from "./Shape.jsx";
 import { Dialogs } from "./Dialog.jsx";
+import { Loading } from "./Siklab.jsx";
 import Footer from "./Footer.jsx";
 import Legal from "./screens/Legal.jsx";
 import { isConfigured } from "./supabase.js";
@@ -31,7 +32,7 @@ function Page({ page }) {
   if (!isConfigured) return <NotConfigured />;
   if (page === "teacher") {
     return (
-      <Suspense fallback={<main className="shell narrow"><p className="muted">Loading…</p></main>}>
+      <Suspense fallback={<main className="shell narrow"><Loading /></main>}>
         <TeacherApp />
       </Suspense>
     );

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
+import Busy from "../../Busy.jsx";
+import { Loading } from "../../Siklab.jsx";
 import Icon from "../../Icon.jsx";
 import TableBox from "../../TableBox.jsx";
 import { ask, tellFailed } from "../../Dialog.jsx";
@@ -45,9 +47,10 @@ export default function Retention({ db, sections }) {
     setBusy(true);
     try { await keepSectionLonger(db, s.id); await load(); } catch (e) { tellFailed("Date not changed", e); } finally { setBusy(false); }
   };
-  if (status === undefined) return null;
+  if (status === undefined) return <Loading>Loading the deletion dates…</Loading>;
   return (
     <>
+      <Busy show={busy} text="Changing the date…" />
       <h2><Icon name="trash" /> Automatic deletion</h2>
       <div className="card">
         {!status || !status.on ? (

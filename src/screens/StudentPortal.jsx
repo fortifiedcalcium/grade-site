@@ -7,7 +7,7 @@ import Siklab, { Empty } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { Badge, Seal } from "../Shape.jsx";
 import ProfilePicture from "./ProfilePicture.jsx";
-import { tellFailed } from "../Dialog.jsx";
+import { ask, tellFailed } from "../Dialog.jsx";
 import GetStarted, { tourSeen } from "../GetStarted.jsx";
 import { getDb } from "../supabase.js";
 import { createStudentApi } from "../lib/db.js";
@@ -41,6 +41,13 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
     const ordered = inRecordOrder(section).scheme;   // Activities, Quizzes, Project, Attendance, Midterm, Final
     return { grade: computeGrade(ordered, record.s), scheme: ordered };
   }, [record, section]);
+
+  const acknowledge = async () => {
+    const g = view.grade;
+    if (await ask({ title: "Acknowledge your grade?",
+      text: "Your final grade is " + fmt2(g.total) + ", equivalent " + g.equiv.toFixed(2) + " (" + g.remarks + ").\n\nBy continuing, you tell your instructor that you agree with it and it is ready for posting. You cannot undo this yourself. If something looks wrong, talk to your instructor first.",
+      confirm: "Yes, I agree", cancel: "Go back", icon: "done" })) onAcknowledge();
+  };
 
   return (
     <main className="shell wide mid with-dock">
@@ -105,7 +112,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
                 <p className="ok" role="status"><Icon name="check" /> You acknowledged your grade on {fmtDate(record.ack)}.</p>
               ) : (
                 <>
-                  <button type="button" className="btn cta" onClick={onAcknowledge} disabled={busy}><Icon name="check" size={22} /> I acknowledge my grade</button>
+                  <button type="button" className="btn cta" onClick={acknowledge} disabled={busy}><Icon name="check" size={22} /> I acknowledge my grade</button>
                   <p className="muted small">Press the button once you have reviewed your grade and agree with it. Your instructor will see that it is ready for posting.</p>
                 </>
               )}

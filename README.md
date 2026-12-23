@@ -64,8 +64,8 @@ run `npm run icons3d` to draw the theme's 3D icons (needs a Chromium browser on 
 ### Siklab, the mascot
 
 Siklab ("a sudden blaze") is the flame of ALAB. It waves on the sign-in pages, thinks on empty pages, worries when something did not work, and cheers
-(75% and up) or gives a thumbs-up after a quiz. It never appears while a quiz is being answered. Use it with `<Siklab pose="wave" />` from `src/Siklab.jsx`;
-the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it again.
+(75% and up) or gives a thumbs-up after a quiz. It never appears while a quiz is being answered. Wherever the page makes someone wait, it runs: `<Busy>` over the page and `<Loading>` in it. Use it with `<Siklab pose="wave" />` from `src/Siklab.jsx`;
+the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it again, with the steps of the run.
 
 ### Profile pictures
 

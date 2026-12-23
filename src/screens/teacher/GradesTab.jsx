@@ -172,7 +172,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
 
   return (
     <>
-      <Busy show={busy} text="Saving your changes…" />
+      <Busy show={busy || exporting} text={exporting ? "Preparing your file…" : "Saving your changes…"} />
       <SectionPicker picker={picker} sections={sections} />
       <div className="lead">
       <Badge label="Class average" value={totals.average == null ? "—" : fmt2(totals.average)}>{everyone.length} student{everyone.length === 1 ? "" : "s"}</Badge>
