@@ -67,6 +67,11 @@ Siklab ("a sudden blaze") is the flame of ALAB. It waves on the sign-in pages, t
 (75% and up) or gives a thumbs-up after a quiz. It never appears while a quiz is being answered. Wherever the page makes someone wait, it runs: `<Busy>` over the page and `<Loading>` in it. Use it with `<Siklab pose="wave" />` from `src/Siklab.jsx`;
 the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it again, with the steps of the run.
 
+### Sharing a grade
+
+A student who passed can press **Share my grade** on Summary to make a picture for an Instagram story, in one of three designs. `src/lib/storycard.js` draws it
+on their device; nothing is stored or posted by the portal. Their picture is left out unless they tick it, and the student number is never on it.
+
 ### Profile pictures
 
 A short tour (`src/GetStarted.jsx`) opens the first time a student signs in on a device; they can open it again from the sign-in page or the Summary tab.

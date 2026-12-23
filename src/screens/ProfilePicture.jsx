@@ -20,7 +20,7 @@ export default function ProfilePicture({ photo, onChange }) {
     // the file picker takes the student out of the page, which a quiz counts as a warning
     if (document.querySelector(".quiz-run")) { tell({ title: "Finish your quiz first", text: "Choosing a picture leaves the quiz page, which counts as a warning." }); return; }
     if (photo) {
-      const answer = await ask({ title: "Your profile picture", image: photo, text: "Only you and your instructors can see it.", confirm: "Change", other: "Remove", cancel: "Close" });
+      const answer = await ask({ title: "Your profile picture", image: photo, text: "Only you and your instructors can see it, unless you share it yourself.", confirm: "Change", other: "Remove", cancel: "Close" });
       if (answer === "other") { save(null, "Removing your picture…"); return; }
       if (!answer) return;
     }
@@ -32,7 +32,7 @@ export default function ProfilePicture({ photo, onChange }) {
     if (!f) return;
     let small;
     try { small = await working("Preparing your picture…", () => shrinkPhoto(f)); } catch (err) { tellFailed("Picture not used", err); return; }
-    if (await ask({ title: "Use this picture?", image: small, text: "A picture is optional. By saving it, you agree that the portal keeps it. Only you and your instructors can see it. You can remove it at any time, and your instructor can remove it if it is not appropriate.", confirm: "Save picture" })) save(small, "Saving your picture…");
+    if (await ask({ title: "Use this picture?", image: small, text: "A picture is optional. By saving it, you agree that the portal keeps it. Only you and your instructors can see it, unless you share it yourself. You can remove it at any time, and your instructor can remove it if it is not appropriate.", confirm: "Save picture" })) save(small, "Saving your picture…");
   };
   return (
     <>

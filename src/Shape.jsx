@@ -4,7 +4,7 @@ import logo from "./logo.js";
 /* The wavy badge shape of the design: a circle whose edge goes in and out `waves` times. Decoration only.
    `alive` stacks two of them that turn in opposite directions, so the outline ripples like something breathing (see "movement" in
    styles.css). The frame around them clips the turning corners, which would otherwise make the page scroll sideways. */
-const path = (waves, depth) => {
+export const path = (waves, depth) => {
   const points = [];
   for (let a = 0; a < 360; a += 1.5) {
     const t = (a * Math.PI) / 180, r = 49 - depth + depth * Math.cos(waves * t);

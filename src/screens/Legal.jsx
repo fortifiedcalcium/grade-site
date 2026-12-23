@@ -30,6 +30,7 @@ function Privacy() {
         <li><strong>Your scores and grades,</strong> and when you pressed "I acknowledge my grade".</li>
         <li><strong>Your quizzes:</strong> your answers, score, start and submit times, and warnings for things like leaving the page, copying or pasting. Warnings are recorded only while a quiz is open.</li>
         <li><strong>Your profile picture,</strong> only if you choose to add one. You can remove it at any time.</li>
+        <li><strong>A picture of your grade,</strong> only if you press "Share my grade". It is made on your own device and the portal keeps no copy. You choose what it shows, and what happens to it after you post it is up to you and the app you post it on.</li>
       </ul>
       <p>Your name, number, email and scores come from your instructor's class record. The rest comes from you when you use the portal. It does not use your camera, microphone or location.</p>
 

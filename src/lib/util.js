@@ -16,7 +16,10 @@ export function csvCell(v) {
 }
 
 export function downloadText(filename, text, type = "text/csv;charset=utf-8") {
-  const blob = new Blob([text], { type });
+  downloadBlob(new Blob([text], { type }), filename);
+}
+
+export function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

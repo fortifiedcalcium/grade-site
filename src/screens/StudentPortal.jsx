@@ -15,6 +15,7 @@ import { computeGrade, hasValue, inRecordOrder, isNum, usableScale } from "../li
 import { fmt2, fmtNum, fmtDate } from "../lib/util.js";
 import { studentNo } from "../lib/keys.js";
 import { termOf } from "../lib/terms.js";
+import ShareGrade from "./ShareGrade.jsx";
 import QuizPanel from "./QuizPanel.jsx";
 import RememberMe, { remember, remembered } from "../RememberMe.jsx";
 
@@ -36,6 +37,7 @@ const TABS = [
 export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch = () => {}, busy, initialTab = "summary", quizApi, onQuizSubmitted, photo, onPhoto, onTour }) {
   const { record, section, meta } = data;
   const [tab, setTab] = useState(initialTab);
+  const [sharing, setSharing] = useState(false);
   const view = useMemo(() => {
     if (!section || !section.scheme) return null;
     const ordered = inRecordOrder(section).scheme;   // Activities, Quizzes, Project, Attendance, Midterm, Final
@@ -118,6 +120,13 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
               )}
             </section>
           )}
+
+          {view && !view.grade.pending && view.grade.remarks === "Passed" && (
+            <section className="ack">
+              <button type="button" className="btn" onClick={() => setSharing(true)}><Icon name="share" /> Share my grade</button>
+            </section>
+          )}
+          {sharing && view && <ShareGrade record={record} section={section} grade={view.grade} photo={photo} onClose={() => setSharing(false)} />}
 
           <section className="card about">
             <h2>{record.name}</h2>

@@ -426,6 +426,18 @@ body:has(.quiz-run) .footer nav { display: none; }
 .tour .dialog-box { position: relative; } .tour .dialog-body { min-height: 212px; } .tour .dialog-body > p { margin-top: 10px; }
 .tour .dialog-mark { height: 116px; } .tour .dialog-body > .tour-tip { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-m); background: var(--t1); }
 .tour-close { position: absolute; top: 14px; right: 14px; z-index: 1; min-width: 44px; min-height: 44px; padding: 0; text-align: center; }
+.share .dialog-box { position: relative; } .share h2 { padding: 8px 44px 0; } .share .dialog-body { display: grid; grid-auto-rows: max-content; gap: 14px; justify-items: center; }   /* max-content: on a short screen this scrolls instead of squashing the designs */
+.share { width: min(680px, calc(100vw - 28px)); }
+.looks { width: 100%; min-width: 0; margin: 0; padding: 11px 11px 12px; border: 0; display: flex; gap: 18px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-behavior: smooth; }   /* the designs themselves are the choices; on a phone they are swiped */
+.looks::before, .looks::after { content: ""; margin: auto; }   /* centred when they fit, reachable from the first when they do not */
+.looks label { position: relative; flex: none; display: grid; gap: 8px; scroll-snap-align: center; cursor: pointer; }
+.looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.looks canvas { display: block; height: clamp(210px, 42dvh, 340px); aspect-ratio: 9 / 16; border-radius: var(--r-m); background: var(--t1); }
+.looks span { text-align: center; font-weight: 600; }
+.looks input:checked ~ canvas { box-shadow: 0 0 0 3px var(--surface), 0 0 0 7px var(--primary); } .looks input:checked ~ span { color: var(--primary); }
+.looks input:focus-visible ~ canvas { outline: 3px solid var(--ink); outline-offset: 7px; }
+.share-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; }
+.dialog-body > .share-note { padding: 12px 14px; border-radius: var(--r-m); background: var(--t3); } .share-status { margin: 0; text-align: center; } .share-status:empty { display: none; }
 .dialog-buttons { flex: none; width: 100%; display: flex; gap: 10px; margin-top: 4px; }
 .dialog-buttons > .btn { flex: 1 1 0; min-height: 48px; padding-left: 10px; padding-right: 10px; text-align: center; }
 .btn.solid-danger { background: var(--danger); color: var(--on-danger); }
