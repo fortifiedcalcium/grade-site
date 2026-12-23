@@ -27,13 +27,17 @@ describe("legal pages and footer", () => {
     expect(screen.getAllByRole("link", { name: /@/ })[0].getAttribute("href")).toMatch(/^mailto:/);
     expect(screen.getByRole("link", { name: /National Privacy Commission/ }).getAttribute("href")).toBe("https://privacy.gov.ph/");
   });
-  it("each page has a button to the other one", () => {
-    render(<App page="privacy" />);
-    expect(screen.getByRole("link", { name: "View the Terms of Use" }).getAttribute("href")).toBe("/terms");
-    cleanup();
-    render(<App page="terms" />);
-    expect(screen.getByRole("link", { name: "View the Privacy Notice" }).getAttribute("href")).toBe("/privacy");
-    expect(screen.getByRole("link", { name: "Go to the portal" }).getAttribute("href")).toBe("/");
+  it("Previous and Next go through the footer's three documents, at the top and the bottom", () => {
+    const links = (word) => screen.getAllByRole("link", { name: new RegExp("^" + word + ": ") }).map((a) => a.getAttribute("href"));
+    for (const [page, hash, prev, next] of [["terms", "", "/privacy#your-rights", "/privacy"], ["privacy", "", "/terms", "/privacy#your-rights"], ["privacy", "#your-rights", "/privacy", "/terms"]]) {
+      window.location.hash = hash;
+      render(<App page={page} />);
+      expect(links("Previous")).toEqual([prev, prev]);
+      expect(links("Next")).toEqual([next, next]);
+      expect(screen.getByRole("link", { name: "Go to the portal" }).getAttribute("href")).toBe("/");
+      cleanup();
+    }
+    window.location.hash = "";
   });
   it("the terms open, and the site serves both addresses", () => {
     render(<App page="terms" />);

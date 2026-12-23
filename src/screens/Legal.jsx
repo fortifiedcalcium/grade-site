@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Icon from "../Icon.jsx";
 
 /* The privacy notice and the terms of use. The notice covers what section 16(b) of the Data Privacy Act of 2012 (RA 10173) asks for:
@@ -124,22 +124,43 @@ function Terms() {
   );
 }
 
+/* The same three stops as the footer, in the same order. Previous and Next go around, so both always lead somewhere. */
+const STOPS = [["/terms", "Terms of Use"], ["/privacy", "Privacy Notice"], ["/privacy#your-rights", "Your Data Rights"]];
+
+function Carousel({ at, place }) {
+  const step = (by) => STOPS[(at + by + STOPS.length) % STOPS.length];
+  const [prev, next] = [step(-1), step(1)];
+  return (
+    <nav className="carousel" aria-label={"Documents, " + place}>
+      <a className="btn primary" href={prev[0]} aria-label={"Previous: " + prev[1]}><Icon name="back" /><span> Previous</span></a>
+      <p>
+        <strong>{STOPS[at][1]}</strong><span className="sr-only">, {at + 1} of {STOPS.length}</span>
+        <span className="dots" aria-hidden="true">{STOPS.map(([href], i) => <i key={href} className={i === at ? "on" : ""} />)}</span>
+      </p>
+      <a className="btn primary" href={next[0]} aria-label={"Next: " + next[1]}><span>Next </span><Icon name="next" /></a>
+    </nav>
+  );
+}
+
 export default function Legal({ page }) {
+  const [rights, setRights] = useState(false);
   useEffect(() => {   // the page is drawn after it loads, so the browser cannot find "#your-rights" by itself
-    const go = () => { const el = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1)); if (el && el.scrollIntoView) el.scrollIntoView(); };
+    const go = () => {
+      const el = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+      setRights(!!el && el.id === "your-rights");
+      if (el && el.scrollIntoView) el.scrollIntoView();
+    };
     go();
     window.addEventListener("hashchange", go);
     return () => window.removeEventListener("hashchange", go);
   }, []);
+  const at = page === "terms" ? 0 : rights ? 2 : 1;
   return (
     <main className="shell legal">
+      <Carousel at={at} place="top" />
       <article className="card">{page === "terms" ? <Terms /> : <Privacy />}</article>
-      <div className="legal-nav">
-        <a className="btn" href="/"><Icon name="back" /> Go to the portal</a>
-        {page === "terms"
-          ? <a className="btn primary" href="/privacy"><Icon name="eye" /> View the Privacy Notice</a>
-          : <a className="btn primary" href="/terms"><Icon name="eye" /> View the Terms of Use</a>}
-      </div>
+      <Carousel at={at} place="bottom" />
+      <a className="btn" href="/"><Icon name="back" /> Go to the portal</a>
     </main>
   );
 }
