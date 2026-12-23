@@ -47,19 +47,20 @@ export function useSectionPicker(sections) {
   };
 }
 
+/* The first thing on Grades, Students & PINs and Quizzes: which class. Labels sit above their menus, in equal columns. */
 export function SectionPicker({ picker, sections }) {
   const { showTerm, term, setTerm, terms, showSubject, subject, setSubject, codes, hasNone, descOf, visibleIds, activeId, setSecId } = picker;
   return (
-    <>
+    <div className="pickbar noprint" role="group" aria-label="Class">
       {showTerm && (
-        <label className="inline"><Icon name="calendar" /> Semester
+        <label><Icon name="calendar" /> Semester
           <select value={term} onChange={(e) => setTerm(e.target.value)}>
             {terms.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </label>
       )}
       {showSubject && (
-        <label className="inline"><Icon name="book" /> Subject
+        <label><Icon name="book" /> Subject
           <select value={subject} onChange={(e) => setSubject(e.target.value)}>
             <option value="">All subjects</option>
             {codes.map((c) => <option key={c} value={c}>{descOf(c) ? c + " – " + descOf(c) : c}</option>)}
@@ -67,11 +68,11 @@ export function SectionPicker({ picker, sections }) {
           </select>
         </label>
       )}
-      <label className="inline"><Icon name="users" /> Section
+      <label><Icon name="users" /> Section
         <select value={activeId} onChange={(e) => setSecId(e.target.value)}>
           {visibleIds.map((id) => <option key={id} value={id}>{sections[id].name}</option>)}
         </select>
       </label>
-    </>
+    </div>
   );
 }

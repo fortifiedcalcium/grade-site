@@ -24,6 +24,7 @@ describe("Students & PINs: mail merge file", () => {
     URL.revokeObjectURL = vi.fn();
     HTMLAnchorElement.prototype.click = vi.fn();
     render(<PinsTab db={{ rpc: vi.fn() }} meta={{ salt: "x" }} sections={sections} roster={roster} />);
+    fireEvent.click(screen.getByRole("button", { name: "PIN files" }));
     fireEvent.click(screen.getByRole("button", { name: /mail merge file/i }));
     expect(URL.createObjectURL).toHaveBeenCalled();
     const text = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsText(blob); });
@@ -73,12 +74,13 @@ describe("Students & PINs: email PINs from the app", () => {
 });
 
 describe("Students & PINs: import emails", () => {
-  it("has the import button in the toolbar next to Email PINs, and marks 'Sent' rows as already emailed", async () => {
+  it("has the import button under PIN files, next to Email PINs, and marks 'Sent' rows as already emailed", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: null }));
     render(<PinsTab db={{ rpc }} user={{ email: "t@x.edu" }} meta={{ salt: "x" }} sections={sections} roster={roster} />);
     const emailBtn = screen.getByRole("button", { name: /^email pins$/i });
+    fireEvent.click(screen.getByRole("button", { name: "PIN files" }));
     const importBtn = screen.getByRole("button", { name: /import emails/i });
-    expect(emailBtn.nextElementSibling).toBe(importBtn);
+    expect(emailBtn.nextElementSibling.contains(importBtn)).toBe(true);
     const csv = "Email,Student no.,Status\nana@x.edu,S1,sent\nben@x.edu,S2,\n";
     const file = Object.assign(new File([csv], "e.csv", { type: "text/csv" }), { text: async () => csv });   // jsdom's File has no text()
     fireEvent.change(screen.getByLabelText("Email CSV file"), { target: { files: [file] } });

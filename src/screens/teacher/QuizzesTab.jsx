@@ -278,13 +278,13 @@ export default function QuizzesTab({ db, sections, quizzes, attempts, records })
   const attemptsOf = (qid) => Object.values(attempts || {}).filter((a) => a.quizId === qid);
   return (
     <>
-      <div className="row toolbar">
-        <SectionPicker picker={picker} sections={sections} />
+      <SectionPicker picker={picker} sections={sections} />
+      <div className="tools quiz-tools">
+        <div className="viewswitch" role="group" aria-label="Quiz view">
+          <button type="button" className={view === "dashboard" ? "on" : ""} aria-pressed={view === "dashboard"} onClick={() => setView("dashboard")}><Icon name="summary" /> Dashboard</button>
+          <button type="button" className={view === "manage" ? "on" : ""} aria-pressed={view === "manage"} onClick={() => setView("manage")}><Icon name="quiz" /> Manage quizzes ({list.length})</button>
+        </div>
         <button type="button" className="btn primary" disabled={!secId || !!draft} onClick={() => { setDraft({ id: newQuizId(), quiz: blankQuiz(secId) }); setView("manage"); }}><Icon name="plus" /> New quiz</button>
-      </div>
-      <div className="viewswitch" role="group" aria-label="Quiz view">
-        <button type="button" className={view === "dashboard" ? "on" : ""} aria-pressed={view === "dashboard"} onClick={() => setView("dashboard")}><Icon name="summary" /> Dashboard</button>
-        <button type="button" className={view === "manage" ? "on" : ""} aria-pressed={view === "manage"} onClick={() => setView("manage")}><Icon name="quiz" /> Manage quizzes ({list.length})</button>
       </div>
       {Object.keys(sections).length === 0 && <Empty>No sections yet. Add one in Settings first.</Empty>}
       {view === "dashboard" && secId && <QuizDashboard key={secId} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}

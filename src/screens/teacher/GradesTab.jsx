@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import Icon from "../../Icon.jsx";
 import { Empty } from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
+import Menu from "../../Menu.jsx";
 import { Badge } from "../../Shape.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import { computeGrade, inRecordOrder, isNum } from "../../lib/grading.js";
@@ -61,15 +62,13 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   const [form, setForm] = useState({ id: "", name: "" });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const [format, setFormat] = useState("xlsx");
   const [exporting, setExporting] = useState(false);
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("name");
   const [show, setShow] = useState("both");
   const [hiddenCats, setHiddenCats] = useState([]);
   const [showFinal, setShowFinal] = useState(true);
-  // the column picker starts open on wide screens and folded away on phones, where space is tight
-  const [colsOpen, setColsOpen] = useState(() => !window.matchMedia || window.matchMedia("(min-width: 900px)").matches);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const sec = useMemo(() => inRecordOrder(sections[picker.activeId]) || null, [sections, picker.activeId]);   // columns in class record order
   const activeId = picker.activeId;
 
@@ -136,16 +135,21 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   const fmtStat = (v) => (isNum(v) ? fmt2(v) : "—");
   const toggleCat = (id) => setHiddenCats((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  /* one line describing what is filtered, printed on the exports */
+  /* how many of the choices under Filters are not the usual ones: shown on the button, so a hidden filter is never a surprise */
+  const colsHidden = hiddenCats.some((id) => allCats.some((c) => c.id === id)) || !showFinal;
+  const changed = [status !== "all", sort !== "name", show !== "both", colsHidden].filter(Boolean).length;
+  const resetFilters = () => { setStatus("all"); setSort("name"); setShow("both"); setHiddenCats([]); setShowFinal(true); };
+
+  /* one line describing what is filtered, shown above the table and printed on the exports */
   const filterNote = [
     status !== "all" && "Status: " + STATUS_OPTIONS.find(([id]) => id === status)[1],
     q && 'Search: "' + q + '"',
-    (hiddenCats.some((id) => allCats.some((c) => c.id === id)) || !showFinal) && "Columns: " + [...cats.map((c) => c.title), ...(showFinal ? ["Final grade"] : [])].join(", "),
+    colsHidden && "Columns: " + [...cats.map((c) => c.title), ...(showFinal ? ["Final grade"] : [])].join(", "),
     sort !== "name" && "Sorted by: " + SORT_OPTIONS.find(([id]) => id === sort)[1],
     show !== "both" && (show === "stats" ? "Statistics only" : "Students only"),
   ].filter(Boolean).join("  ·  ");
 
-  const exportReport = async () => {
+  const exportReport = async (format) => {
     setExporting(true);
     setMsg("");
     try {
@@ -166,6 +170,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   return (
     <>
       <Busy show={busy} text="Saving your changes…" />
+      <SectionPicker picker={picker} sections={sections} />
       <div className="lead">
       <Badge label="Class average" value={totals.average == null ? "—" : fmt2(totals.average)}>{everyone.length} student{everyone.length === 1 ? "" : "s"}</Badge>
       <div className="lead-side">
@@ -174,55 +179,51 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
         <div className="kpi"><dt>failed</dt><dd>{totals.failed}</dd></div>
         <div className="kpi"><dt>waiting for a final exam score</dt><dd>{totals.pending}</dd></div>
       </dl>
-      <div className="row toolbar">
-        <SectionPicker picker={picker} sections={sections} />
-        <input className="search" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span className="muted small">{rows.length === graded.length ? rows.length : rows.length + " of " + graded.length} students · changes save automatically and appear on students' screens when they refresh</span>
-        <label className="inline"><Icon name="download" /> Export as
-          <select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Export format">
-            {FORMATS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
-        <button className="btn primary" disabled={exporting || !rows.length} onClick={exportReport}><Icon name="download" /> {exporting ? "Exporting…" : "Export"}</button>
-        <button className="btn danger" disabled={busy} onClick={clearScores}><Icon name="trash" /> Clear all scores</button>
-        {sel.selected.length > 0 && (
-          <>
-            <button className="btn danger" disabled={busy} onClick={removeSelected}><Icon name="trash" /> Delete selected ({sel.selected.length})</button>
-            <button className="btn ghost" onClick={sel.clear}><Icon name="close" /> Clear selection</button>
-          </>
-        )}
       </div>
       </div>
+      <div className="tools noprint">
+        <input className="search" type="search" aria-label="Search name or number" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="btn" aria-expanded={filtersOpen} aria-controls="grade-filters" onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="filter" /> Filters{changed > 0 && <span className="count"><span className="sr-only">, </span>{changed}<span className="sr-only"> on</span></span>} <Icon name="down" className="chevron" /></button>
+        <Menu label={exporting ? "Exporting…" : "Export"} icon="download" disabled={exporting || !rows.length} items={FORMATS.map(([id, label]) => ({ id, label, onPick: () => exportReport(id) }))} />
       </div>
-      <div className="row toolbar filters">
-        <label className="inline"><Icon name="info" /> Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            {STATUS_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
-        <label className="inline"><Icon name="sort" /> Sort
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            {SORT_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
-        <label className="inline"><Icon name="eye" /> View
-          <select value={show} onChange={(e) => setShow(e.target.value)}>
-            <option value="both">Students and statistics</option>
-            <option value="students">Students only</option>
-            <option value="stats">Statistics only</option>
-          </select>
-        </label>
-        <details className="colpick" open={colsOpen} onToggle={(e) => setColsOpen(e.currentTarget.open)}>
-          <summary>Columns <span className="muted small">({cats.length + (showFinal ? 1 : 0)} of {allCats.length + 1} shown)</span></summary>
-          <div className="colpick-body">
-            {allCats.map((c) => (
-              <label className="inline" key={c.id}><input type="checkbox" checked={!hiddenCats.includes(c.id)} onChange={() => toggleCat(c.id)} /> {c.title}</label>
-            ))}
-            <label className="inline"><input type="checkbox" checked={showFinal} onChange={(e) => setShowFinal(e.target.checked)} /> Final grade</label>
-            <button type="button" className="btn small" onClick={() => { setHiddenCats([]); setShowFinal(true); }}><Icon name="eye" /> Show all</button>
-          </div>
-        </details>
+      <div className="card filters noprint" id="grade-filters" hidden={!filtersOpen}>
+        <div className="filter-fields">
+          <label><Icon name="info" /> Status
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              {STATUS_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label><Icon name="sort" /> Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              {SORT_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <label><Icon name="eye" /> View
+            <select value={show} onChange={(e) => setShow(e.target.value)}>
+              <option value="both">Students and statistics</option>
+              <option value="students">Students only</option>
+              <option value="stats">Statistics only</option>
+            </select>
+          </label>
+        </div>
+        <fieldset className="cols">
+          <legend>Columns shown</legend>
+          {allCats.map((c) => (
+            <label className="inline" key={c.id}><input type="checkbox" checked={!hiddenCats.includes(c.id)} onChange={() => toggleCat(c.id)} /> {c.title}</label>
+          ))}
+          <label className="inline"><input type="checkbox" checked={showFinal} onChange={(e) => setShowFinal(e.target.checked)} /> Final grade</label>
+        </fieldset>
       </div>
+      <div className="row tools-note noprint">
+        <span className="muted small" role="status">{rows.length === everyone.length ? rows.length : rows.length + " of " + everyone.length} student{everyone.length === 1 ? "" : "s"}{filterNote && "  ·  " + filterNote}</span>
+        {(changed > 0 || q) && <button type="button" className="btn small" onClick={() => { resetFilters(); setQ(""); }}><Icon name="close" /> Clear filters</button>}
+      </div>
+      {sel.selected.length > 0 && (
+        <div className="row toolbar">
+          <button className="btn danger" disabled={busy} onClick={removeSelected}><Icon name="trash" /> Delete selected ({sel.selected.length})</button>
+          <button className="btn ghost" onClick={sel.clear}><Icon name="close" /> Clear selection</button>
+        </div>
+      )}
       <div className="card flush">
         <div className="scroll tall">
           <table className="grid sheet">
@@ -329,7 +330,14 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
         <input aria-label="Full name" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <button className="btn primary" disabled={busy}><Icon name="plus" /> Add</button>
       </form>
-      <p className="muted small">Leave a cell empty for no score (counts as 0). Text such as INC or DRP is shown to the student but counts as 0.</p>
+      <p className="muted small">Scores save automatically and appear on students' screens when they refresh. Leave a cell empty for no score (counts as 0). Text such as INC or DRP is shown to the student but counts as 0.</p>
+      <section className="card row danger-zone noprint" aria-labelledby="clear-title">
+        <div>
+          <h2 id="clear-title">Clear scores</h2>
+          <p className="muted small">Deletes every score in {sec.name}. Students and PINs stay.</p>
+        </div>
+        <button className="btn danger" disabled={busy} onClick={clearScores}><Icon name="trash" /> Clear all scores</button>
+      </section>
     </>
   );
 }

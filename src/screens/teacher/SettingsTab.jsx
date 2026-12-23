@@ -189,27 +189,29 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
       </form>
       {Object.keys(sections).length === 0 && <p className="muted">No sections yet. Add one above or import a class record.</p>}
       {Object.keys(sections).length > 0 && (
-        <div className="row toolbar">
-          <label className="inline"><Icon name="calendar" /> Show sections of
-            <select value={showTerm} onChange={(e) => pickShown(e.target.value)} aria-label="Show sections of semester">
-              {terms.map((t) => <option key={t} value={t}>{t}</option>)}
-              <option value={ALL}>All semesters</option>
-            </select>
-          </label>
-          <label className="inline"><Icon name="book" /> Subject
-            <select value={subject} onChange={(e) => { setSubjPick(e.target.value); setSecPick(""); }} aria-label="Show subject">
-              <option value="">{"All subjects (" + subjects.length + ")"}</option>
-              {subjects.map((c) => <option key={c} value={c}>{subjName(c)}</option>)}
-            </select>
-          </label>
-          <label className="inline"><Icon name="users" /> Section
-            <select value={oneSection} onChange={(e) => setSecPick(e.target.value)} aria-label="Show section">
-              <option value="">{"All sections (" + inSubject.length + ")"}</option>
-              {inSubject.map((id) => <option key={id} value={id}>{sections[id].name || id}</option>)}
-            </select>
-          </label>
-          <span className="muted small">Showing {shownIds.length} of {Object.keys(sections).length} section{Object.keys(sections).length === 1 ? "" : "s"}</span>
-        </div>
+        <>
+          <div className="pickbar" role="group" aria-label="Sections to show">
+            <label><Icon name="calendar" /> Show sections of
+              <select value={showTerm} onChange={(e) => pickShown(e.target.value)} aria-label="Show sections of semester">
+                {terms.map((t) => <option key={t} value={t}>{t}</option>)}
+                <option value={ALL}>All semesters</option>
+              </select>
+            </label>
+            <label><Icon name="book" /> Subject
+              <select value={subject} onChange={(e) => { setSubjPick(e.target.value); setSecPick(""); }} aria-label="Show subject">
+                <option value="">{"All subjects (" + subjects.length + ")"}</option>
+                {subjects.map((c) => <option key={c} value={c}>{subjName(c)}</option>)}
+              </select>
+            </label>
+            <label><Icon name="users" /> Section
+              <select value={oneSection} onChange={(e) => setSecPick(e.target.value)} aria-label="Show section">
+                <option value="">{"All sections (" + inSubject.length + ")"}</option>
+                {inSubject.map((id) => <option key={id} value={id}>{sections[id].name || id}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="muted small">Showing {shownIds.length} of {Object.keys(sections).length} section{Object.keys(sections).length === 1 ? "" : "s"}</p>
+        </>
       )}
       {groups.map(([code, ids]) => (
         <section key={code} aria-label={subjName(code)}>

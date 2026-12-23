@@ -3,6 +3,7 @@ import Icon from "../../Icon.jsx";
 import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
+import Menu from "../../Menu.jsx";
 import { addStudent, removeStudent, removeStudents, resetPin, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
 import { useSelection } from "../../lib/useSelection.js";
 import { csvCell, downloadText } from "../../lib/util.js";
@@ -124,23 +125,25 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
   return (
     <>
       <Busy show={busy} text="Saving your changes…" />
-      <div className="row toolbar">
-        <SectionPicker picker={picker} sections={sections} />
-        <input className="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        <label className="inline"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show PINs</label>
-        <button className="btn" onClick={exportCsv}><Icon name="download" /> Download PIN list</button>
-        <button className="btn" onClick={() => window.print()}><Icon name="print" /> Print</button>
-        <button className="btn primary" onClick={() => setEmailing((x) => !x)}><Icon name="mail" /> Email PINs</button>
-        <button className="btn" disabled={busy} onClick={() => fileRef.current && fileRef.current.click()} title="Fill in student emails from a CSV with Student no. and Email columns"><Icon name="upload" /> Import emails (CSV)</button>
+      <SectionPicker picker={picker} sections={sections} />
+      <div className="tools noprint">
+        <input className="search" type="search" aria-label="Search name or number" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="btn" onClick={() => setShow(!show)}><Icon name="eye" /> {show ? "Hide PINs" : "Show PINs"}</button>
+        <button type="button" className="btn primary" aria-expanded={emailing} onClick={() => setEmailing((x) => !x)}><Icon name="mail" /> Email PINs</button>
+        <Menu label="PIN files" icon="download" items={[
+          { id: "list", label: "Download PIN list", note: "This section, as CSV", onPick: exportCsv },
+          { id: "print", label: "Print", note: "This list on paper", icon: "print", onPick: () => window.print() },
+          { id: "merge", label: "Mail merge file", note: "All sections, for Gmail", icon: "mail", onPick: exportMailMerge },
+          { id: "import", label: "Import emails (CSV)", note: "Student no. and Email columns", icon: "upload", disabled: busy, onPick: () => fileRef.current && fileRef.current.click() },
+        ]} />
         <input ref={fileRef} type="file" accept=".csv,.txt,text/csv" hidden onChange={importEmails} aria-label="Email CSV file" />
-        <button className="btn" onClick={exportMailMerge} title="All sections, ready for the Gmail mail merge"><Icon name="mail" /> Mail merge file</button>
-        {sel.selected.length > 0 && (
-          <>
-            <button className="btn danger" disabled={busy} onClick={removeSelected}><Icon name="trash" /> Delete selected ({sel.selected.length})</button>
-            <button className="btn ghost" onClick={sel.clear}><Icon name="close" /> Clear selection</button>
-          </>
-        )}
       </div>
+      {sel.selected.length > 0 && (
+        <div className="row toolbar">
+          <button className="btn danger" disabled={busy} onClick={removeSelected}><Icon name="trash" /> Delete selected ({sel.selected.length})</button>
+          <button className="btn ghost" onClick={sel.clear}><Icon name="close" /> Clear selection</button>
+        </div>
+      )}
       {msg && <div className="banner info" role="status"><Icon name="info" /> {msg}</div>}
       {emailing && <EmailPanel db={db} user={user} roster={roster} sections={sections} activeId={activeId} termIds={picker.allIds} term={picker.showTerm ? picker.term : ""} selectedIds={sel.selected} onClose={() => setEmailing(false)} />}
       <div className="card flush">

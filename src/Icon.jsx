@@ -35,6 +35,8 @@ const PATHS = {
   book: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  down: "M6 9l6 6 6-6",
+  filter: "M4 6h16M7 12h10M10 18h4",
   sort: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4",
   note: "M5 4h14v16H5zM8 9h8M8 13h8M8 17h4",
   tag: "M3 12V4h8l10 10-8 8zM7.5 8.5h.01",
