@@ -30,11 +30,13 @@ ul:not([class*="tile"], [class*="point"]) > li::marker { color: var(--primary); 
 .card.flush { padding: 0; overflow: hidden; }
 .card-title { padding: 18px 20px 12px; margin: 0; } .card-note { padding: 0 20px; margin: -6px 0 12px; }
 .card:not(.flush) > :first-child { margin-top: 0; } .card:not(.flush) > :last-child { margin-bottom: 0; }
-.login { display: grid; gap: 14px; padding: 28px 24px; }
+.login { display: grid; gap: 22px; padding: 40px 36px 36px; }
+.login > h1 { margin: 6px 0 0; } .login > .intro { margin-top: -10px; } .login > p { line-height: 1.6; }
+.login > label > input { margin-top: 9px; } .login > .btn.primary { min-height: 52px; }
 .login > h1, .login > .intro, .login > .center { text-align: center; }
 .login > p { margin: 0; } .login > p:not(.error, .banner) { text-align: center; text-wrap: balance; } .login p a { white-space: nowrap; }
-.remember label { width: fit-content; } .remember p { margin: 4px 0 0 34px; text-align: left; }
-.login-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.remember label { width: fit-content; } .remember p { margin: 6px 0 0 31px; line-height: 1.55; text-align: left; }
+.login-more { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 24px; border-top: 1px solid var(--line); }
 .login-more > .btn { padding-left: 8px; padding-right: 8px; text-align: center; }
 
 /* header band */
@@ -512,6 +514,7 @@ html { scroll-padding-bottom: 90px; } .scroll:has(> .sheet) { scroll-padding: 90
   :root { --l1: 122px; --l2: 100px; }
   .shell { padding: 10px 14px; }
   .shell.narrow { padding-top: 2vh; }
+  .card.login { padding: 32px 24px 28px; }
   .look { right: 12px; } body:has(.with-dock):not(:has(.quiz-run)) .look { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* above the tabs */
   .look-buttons > .btn { width: 44px; padding: 0; justify-content: center; } .look-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .look-buttons > #color-themes { grid-template-columns: 1fr; width: 200px; }

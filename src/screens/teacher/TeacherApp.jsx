@@ -67,7 +67,7 @@ function SignIn() {
         <label><Icon name="mail" /> Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label><Icon name="key" /> Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? "new-password" : "current-password"} /></label>
         {register && <label><Icon name="key" /> Confirm password<input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>}
-        {!register && <RememberMe on={keep} onChange={setKeep}>Saves your email on this device, not your password.</RememberMe>}
+        {!register && <RememberMe on={keep} onChange={setKeep}>Saves your email only, not your password.</RememberMe>}
         {notice && <p className="banner info" role="status"><Icon name="info" /> {notice}</p>}
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? (register ? "Creating…" : "Signing in…") : (register ? "Create account" : "Sign in")}</button>

@@ -275,12 +275,14 @@ export default function StudentPortal() {
           <Icon name="key" /> PIN
           <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" autoComplete="current-password" placeholder="6-character PIN" />
         </label>
-        <RememberMe on={keep} onChange={setKeep}>Saves your student number on this device, not your PIN. Leave it off on a shared computer.</RememberMe>
+        <RememberMe on={keep} onChange={setKeep}>Saves your student number only. Leave it off on a shared computer.</RememberMe>
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
-        <p className="muted small">Your grades are private. Do not share your PIN.<br />What the portal keeps about you: <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>
-        <button type="button" className="btn center" onClick={() => setTour(true)}><Icon name="eye" /> New here? Take the tour</button>
-        <a className="btn center" href="/teacher"><Icon name="user" /> Instructor sign in</a>
+        <p className="muted login-note">Your grades are private, so keep your PIN to yourself. <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>
+        <div className="login-more">
+          <button type="button" className="btn" onClick={() => setTour(true)}><Icon name="eye" /> Take the tour</button>
+          <a className="btn" href="/teacher"><Icon name="user" /> Instructor</a>
+        </div>
       </form>
     </main>
   );
