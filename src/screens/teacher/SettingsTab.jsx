@@ -67,13 +67,13 @@ function SectionEditor({ db, id, section, roster, terms }) {
         <label className="inline"><input type="checkbox" checked={!!s.scheme.holdFinal} onChange={(e) => setS({ ...s, scheme: { ...s.scheme, holdFinal: e.target.checked } })} /> Show "pending" until the final exam is recorded</label>
       </div>
       <div className="scroll">
-      <table className="grid">
+      <table className="grid stack">
         <thead><tr><th>Category</th><th className="num">Weight %</th><th>Items (max score)</th><th><span className="sr-only">Remove category</span></th></tr></thead>
         <tbody>
           {s.scheme.categories.map((c, ci) => (
             <tr key={c.id}>
-              <td><input value={c.title} onChange={(e) => setCat(ci, { title: e.target.value })} /></td>
-              <td className="num"><input className="short" type="number" value={c.weight} onChange={(e) => setCat(ci, { weight: Number(e.target.value) })} /></td>
+              <td data-label="Category"><input value={c.title} onChange={(e) => setCat(ci, { title: e.target.value })} /></td>
+              <td className="num" data-label="Weight %"><input className="short" type="number" value={c.weight} onChange={(e) => setCat(ci, { weight: Number(e.target.value) })} /></td>
               <td>
                 {(c.items || []).map((it, ii) => (
                   <span className="chip" key={it.k}>

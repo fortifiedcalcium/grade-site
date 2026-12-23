@@ -1,0 +1,21 @@
+/* Made by scripts/icons3d/render.mjs: do not edit. The browser only downloads the picture of the theme in use. */
+.icon3d, :root[data-palette="berry"] .icon3d { background-image: url("./berry-light.webp"); }
+:root[data-palette="ocean"] .icon3d { background-image: url("./ocean-light.webp"); }
+:root[data-palette="forest"] .icon3d { background-image: url("./forest-light.webp"); }
+:root[data-palette="grape"] .icon3d { background-image: url("./grape-light.webp"); }
+:root[data-palette="sunset"] .icon3d { background-image: url("./sunset-light.webp"); }
+:root[data-palette="honey"] .icon3d { background-image: url("./honey-light.webp"); }
+:root[data-palette="mint"] .icon3d { background-image: url("./mint-light.webp"); }
+:root[data-palette="cobalt"] .icon3d { background-image: url("./cobalt-light.webp"); }
+:root[data-palette="candy"] .icon3d { background-image: url("./candy-light.webp"); }
+:root[data-palette="slate"] .icon3d { background-image: url("./slate-light.webp"); }
+:root[data-theme="dark"] .icon3d, :root[data-theme="dark"][data-palette="berry"] .icon3d { background-image: url("./berry-dark.webp"); }
+:root[data-theme="dark"][data-palette="ocean"] .icon3d { background-image: url("./ocean-dark.webp"); }
+:root[data-theme="dark"][data-palette="forest"] .icon3d { background-image: url("./forest-dark.webp"); }
+:root[data-theme="dark"][data-palette="grape"] .icon3d { background-image: url("./grape-dark.webp"); }
+:root[data-theme="dark"][data-palette="sunset"] .icon3d { background-image: url("./sunset-dark.webp"); }
+:root[data-theme="dark"][data-palette="honey"] .icon3d { background-image: url("./honey-dark.webp"); }
+:root[data-theme="dark"][data-palette="mint"] .icon3d { background-image: url("./mint-dark.webp"); }
+:root[data-theme="dark"][data-palette="cobalt"] .icon3d { background-image: url("./cobalt-dark.webp"); }
+:root[data-theme="dark"][data-palette="candy"] .icon3d { background-image: url("./candy-dark.webp"); }
+:root[data-theme="dark"][data-palette="slate"] .icon3d { background-image: url("./slate-dark.webp"); }

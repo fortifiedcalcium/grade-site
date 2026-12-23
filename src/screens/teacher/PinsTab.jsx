@@ -144,7 +144,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
       {emailing && <EmailPanel db={db} user={user} roster={roster} sections={sections} activeId={activeId} termIds={picker.allIds} term={picker.showTerm ? picker.term : ""} selectedIds={sel.selected} onClose={() => setEmailing(false)} />}
       <div className="card flush">
         <div className="scroll tall">
-          <table className="grid">
+          <table className="grid stack pins">
             <thead><tr><th className="noprint"><input type="checkbox" aria-label="Select all students" checked={sel.allOn} onChange={(e) => sel.setAll(e.target.checked)} /></th><th>Student no.</th><th>Name</th><th>Email</th><th>PIN</th><th className="noprint"></th></tr></thead>
             <tbody>
               {rows.map(([id, r]) => (
@@ -154,9 +154,9 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
                   <td>{photos[studentNo(id)]
                     ? <span className="who"><button type="button" className="avatar noprint" onClick={() => showPhoto(id, r)} aria-label={"Picture of " + r.name}><img src={photos[studentNo(id)]} alt="" /></button>{r.name}</span>
                     : r.name}</td>
-                  <td className="noprint"><input type="email" aria-label={"Email of " + r.name} defaultValue={r.email || ""} key={id + (r.email || "")} placeholder="name@example.com" onBlur={(e) => changeEmail(id, r, e.target.value)} />
+                  <td className="noprint" data-label="Email"><input type="email" aria-label={"Email of " + r.name} defaultValue={r.email || ""} key={id + (r.email || "")} placeholder="name@example.com" onBlur={(e) => changeEmail(id, r, e.target.value)} />
                     {r.emailed ? <div className="muted small">PIN emailed {new Date(r.emailed).toLocaleDateString()}</div> : null}</td>
-                  <td className="mono">{show ? r.pin : "••••••"}</td>
+                  <td className="mono" data-label="PIN">{show ? r.pin : "••••••"}</td>
                   <td className="noprint right"><div className="actions">
                     <button className="btn small" disabled={busy} onClick={() => newPin(id, r)}><Icon name="key" /> Reset PIN</button>
                     <button className="btn small danger" disabled={busy} onClick={() => removeOne(id, r)}><Icon name="trash" /> Delete</button></div></td>

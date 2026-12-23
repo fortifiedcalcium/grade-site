@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
+import Icon3D from "../../Icon3D.jsx";
 import { Badge } from "../../Shape.jsx";
 import { buildDashboard } from "../../lib/quizDashboard.js";
 import { fmtClock } from "../../lib/quiz.js";
@@ -20,10 +21,10 @@ function Meter({ value, text }) {
 const REASON_ICON = { warning: "flag", late: "clock", unsubmitted: "hourglass" };
 const Th = ({ icon, children, num }) => <th className={num ? "num" : undefined}><Icon name={icon} size={14} /> {children}</th>;
 
-function Tile({ icon, tone, label, value, note }) {
+function Tile({ icon, label, value, note }) {
   return (
     <div className="stat-tile">
-      <span className={"stat-icon " + tone}><Icon name={icon} size={22} /></span>
+      <Icon3D name={icon} size={52} />
       <span className="stat-label">{label}</span>
       <strong className="stat-value">{value}</strong>
       <span className="stat-note">{note}</span>
@@ -50,10 +51,10 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
       <div className="lead">
       <Badge label="Average score" value={pct(t.average)}>{t.average == null ? "no on-time submissions yet" : "on-time submissions"}</Badge>
       <div className="stat-grid">
-        <Tile icon="quiz" tone="t-quiz" label="Published quizzes" value={t.published} note={t.drafts ? t.drafts + " draft" + (t.drafts === 1 ? "" : "s") : "no drafts"} />
-        <Tile icon="done" tone="t-done" label="Completion" value={pct(t.completion)} note={t.expected ? t.submitted + " of " + t.expected + " submissions" : "nothing to submit yet"} />
-        <Tile icon="play" tone="t-live" label="Taking a quiz now" value={t.inProgress} note={t.students + " student" + (t.students === 1 ? "" : "s") + " in this section"} />
-        <Tile icon="flag" tone="t-review" label="To review" value={t.toReview} note="warnings, late or unsubmitted" />
+        <Tile icon="quiz" label="Published quizzes" value={t.published} note={t.drafts ? t.drafts + " draft" + (t.drafts === 1 ? "" : "s") : "no drafts"} />
+        <Tile icon="done" label="Completion" value={pct(t.completion)} note={t.expected ? t.submitted + " of " + t.expected + " submissions" : "nothing to submit yet"} />
+        <Tile icon="play" label="Taking a quiz now" value={t.inProgress} note={t.students + " student" + (t.students === 1 ? "" : "s") + " in this section"} />
+        <Tile icon="flag" label="To review" value={t.toReview} note="warnings, late or unsubmitted" />
       </div>
       </div>
 
@@ -80,23 +81,23 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
       <section className="card flush" aria-label="Quizzes at a glance">
         <h2 className="card-title"><Icon name="summary" size={20} /> Quizzes at a glance</h2>
         <div className="scroll">
-          <table className="grid">
+          <table className="grid stack">
             <thead><tr><Th icon="quiz">Quiz</Th><Th icon="done">Submitted</Th><Th icon="play" num>In progress</Th><Th icon="hourglass">Not started</Th><Th icon="star">Average score</Th><Th icon="trend" num>Lowest – highest</Th><Th icon="flag" num>With warnings</Th></tr></thead>
             <tbody>
               {d.rows.map((r) => (
                 <tr key={r.id}>
                   <td>{open(r.id, r.title)} <span className="tag"><Icon name={r.published ? "eye" : "note"} size={13} /> {r.published ? "Published" : "Draft"}</span></td>
                   {/* students cannot see a draft, so nobody is "missing" from it */}
-                  <td>{!r.published && !r.submitted ? "—" : <Meter value={r.expected ? (r.submitted / r.expected) * 100 : 0} text={r.submitted + " / " + r.expected} />}</td>
-                  <td className="num">{r.inProgress}</td>
-                  <td>
+                  <td data-label="Submitted">{!r.published && !r.submitted ? "—" : <Meter value={r.expected ? (r.submitted / r.expected) * 100 : 0} text={r.submitted + " / " + r.expected} />}</td>
+                  <td className="num" data-label="In progress">{r.inProgress}</td>
+                  <td data-label="Not started">
                     {!r.published ? "—" : r.notStarted.length === 0 ? "0" : (
                       <details><summary>{r.notStarted.length} student{r.notStarted.length === 1 ? "" : "s"}</summary><ul className="names">{r.notStarted.map((n, i) => <li key={i}>{n}</li>)}</ul></details>
                     )}
                   </td>
-                  <td>{r.average == null ? "—" : <Meter value={r.average} text={pct(r.average)} />}</td>
-                  <td className="num">{r.average == null ? "—" : pct(r.lowest) + " – " + pct(r.highest)}</td>
-                  <td className="num">{r.flagged}</td>
+                  <td data-label="Average score">{r.average == null ? "—" : <Meter value={r.average} text={pct(r.average)} />}</td>
+                  <td className="num" data-label="Lowest – highest">{r.average == null ? "—" : pct(r.lowest) + " – " + pct(r.highest)}</td>
+                  <td className="num" data-label="With warnings">{r.flagged}</td>
                 </tr>
               ))}
             </tbody>
@@ -110,13 +111,13 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
           <>
             <p className="muted small card-note">The five questions the fewest students got right. A blank answer counts as not right.</p>
             <div className="scroll">
-              <table className="grid">
+              <table className="grid stack">
                 <thead><tr><Th icon="quiz">Quiz</Th><th className="num">#</th><Th icon="note">Question</Th><Th icon="check">Answered correctly</Th></tr></thead>
                 <tbody>
                   {d.hardest.map((h) => (
                     <tr key={h.quizId + h.number}>
-                      <td>{open(h.quizId, h.quiz)}</td><td className="num">{h.number}</td><td>{h.text}</td>
-                      <td><Meter value={h.pct} text={h.pct + "% (" + h.right + " / " + h.taken + ")"} /></td>
+                      <td>{open(h.quizId, h.quiz)}</td><td className="num" data-label="Number">{h.number}</td><td data-label="Question">{h.text}</td>
+                      <td data-label="Got it right"><Meter value={h.pct} text={h.pct + "% (" + h.right + " / " + h.taken + ")"} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -132,13 +133,13 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
           <>
             <p className="muted small card-note">A warning is not proof of cheating: a call or a locked screen adds one too. Open the quiz to see the times.</p>
             <div className="scroll">
-              <table className="grid">
+              <table className="grid stack">
                 <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="info">What happened</Th></tr></thead>
                 <tbody>
                   {d.review.map((a) => (
                     <tr key={a.quizId + a.key}>
-                      <td>{a.serious && <Icon name="alert" label="Check first" />} {a.name}</td><td>{open(a.quizId, a.quiz)}</td>
-                      <td>{a.reasons.map((reason, i) => <span className="reason" key={reason}><Icon name={REASON_ICON[a.kinds[i]]} size={14} /> {reason}</span>)}</td>
+                      <td>{a.serious && <Icon name="alert" label="Check first" />} {a.name}</td><td data-label="Quiz">{open(a.quizId, a.quiz)}</td>
+                      <td data-label="What happened">{a.reasons.map((reason, i) => <span className="reason" key={reason}><Icon name={REASON_ICON[a.kinds[i]]} size={14} /> {reason}</span>)}</td>
                     </tr>
                   ))}
                 </tbody>

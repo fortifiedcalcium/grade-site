@@ -10,6 +10,7 @@
     "preview": "npm run build && firebase serve --only hosting:bulsu-cict-grades --port 5050",
     "test": "vitest run --config vitest.config.js",
     "check-workbook": "node scripts/check-workbook.mjs",
+    "icons3d": "node scripts/icons3d/render.mjs",
     "deploy": "npm run build && firebase deploy --only hosting",
     "migrate-data": "node scripts/firebase-to-sql.mjs"
   },

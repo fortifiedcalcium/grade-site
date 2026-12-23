@@ -58,7 +58,8 @@ holds. `npm run preview` serves the finished build on http://localhost:5050 with
 
 Each visitor picks a theme (Berry, Ocean, Forest, Grape, Sunset, Honey, Mint, Cobalt, Candy or Slate) with **Colors** and light or dark next to it; the choice is kept on that device.
 All colors are in `src/themes.css`. To add a theme, copy a light and a dark block there and add one line to `PALETTES` in `src/lib/theme.js`;
-`npm test` then checks that no color is missing and that the text stays readable.
+run `npm run icons3d` to draw the theme's 3D icons (needs a Chromium browser on the computer; see `scripts/icons3d/render.mjs`).
+`npm test` then checks that no color or icon picture is missing and that the text stays readable.
 
 ### Profile pictures
 

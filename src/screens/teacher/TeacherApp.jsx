@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
+import Icon3D from "../../Icon3D.jsx";
 import Busy from "../../Busy.jsx";
 import { Seal } from "../../Shape.jsx";
 import { getAuth, getDb } from "../../supabase.js";
@@ -86,11 +87,24 @@ function NotAdmin({ user }) {
 
 const TABS = [
   ["grades", "Grades", "grades"],
-  ["pins", "Students & PINs", "users"],
+  ["pins", "Students", "users", " & PINs"],
   ["quizzes", "Quizzes", "quiz"],
   ["import", "Import", "import"],
   ["settings", "Settings", "settings"],
 ];
+
+/* A column beside the page on wide screens, a row above it on tablets, and a bar at the bottom on phones, where a tab shows its short name. */
+export function TeacherTabs({ tab, onPick }) {
+  return (
+    <nav className="tabs rail dock" role="tablist">
+      {TABS.map(([id, label, icon, more]) => (
+        <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => onPick(id)}>
+          <span className="tab-icon"><Icon3D name={icon} on={tab === id} /></span> <span>{label}{more && <span className="tab-more">{more}</span>}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
 
 export function Dashboard({ user, initialTab = "grades" }) {
   const db = getDb();
@@ -138,7 +152,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
   const ctx = { db, meta: meta || {}, sections: mine, takenIds, roster: roster || {}, records: records || {}, quizzes: quizzes || {}, attempts: attempts || {} };
 
   return (
-    <main className="shell wide with-rail">
+    <main className="shell wide with-rail with-dock">
       <header className="topbar">
         <div className="brand">
           <Seal />
@@ -152,11 +166,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
           <button className="btn ghost" onClick={() => getAuth().signOut()}><Icon name="logout" /> Sign out</button>
         </div>
       </header>
-      <nav className="tabs rail" role="tablist">
-        {TABS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><span className="tab-icon"><Icon name={icon} size={20} /></span> {label}</button>
-        ))}
-      </nav>
+      <TeacherTabs tab={tab} onPick={setTab} />
       <div className="tab-body">
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
       {loading ? (

@@ -27,6 +27,7 @@ const PAIRS = [
 ];
 const veil = Number(fs.readFileSync("src/styles.css", "utf8").match(/--veil:\s*([\d.]+)/)[1]);
 const mix = (top, under) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * veil + parseInt(under.slice(i, i + 2), 16) * (1 - veil)).toString(16).padStart(2, "0")).join("");
+const icons = fs.readFileSync("src/icons3d/icons3d.css", "utf8");
 const names = Object.keys(vars(':root[data-palette="berry"]'));
 
 describe.each(PALETTES.map((p) => p.id))("%s theme", (id) => {
@@ -36,6 +37,12 @@ describe.each(PALETTES.map((p) => p.id))("%s theme", (id) => {
     expect(names.length).toBeGreaterThan(10);
     expect(Object.keys(light).sort()).toEqual([...names].sort());
     expect(Object.keys(dark).sort()).toEqual([...names].sort());
+  });
+  it("has its 3D icons, light and dark", () => {
+    for (const mode of ["light", "dark"]) {
+      expect(fs.existsSync(`src/icons3d/${id}-${mode}.webp`), id + "-" + mode).toBe(true);
+      expect(icons).toContain(`url("./${id}-${mode}.webp")`);
+    }
   });
   it("shows its own colours in the picker", () => {
     expect(PALETTES.find((p) => p.id === id).swatch).toEqual([light.primary, light.t1, light.cta]);

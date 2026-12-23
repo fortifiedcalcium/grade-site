@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
+import Icon3D from "../Icon3D.jsx";
 import Busy from "../Busy.jsx";
 import { Badge, Seal } from "../Shape.jsx";
 import ProfilePicture from "./ProfilePicture.jsx";
@@ -58,7 +59,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
       </header>
       <nav className="tabs dock" role="tablist">
         {(quizApi ? [...TABS, ["quizzes", "Quizzes", "quiz"]] : TABS).map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon name={icon} size={20} /> {label}</button>
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon3D name={icon} on={tab === id} /> {label}</button>
         ))}
       </nav>
 

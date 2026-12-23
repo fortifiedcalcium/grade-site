@@ -65,16 +65,16 @@ function QuestionSummary({ quiz, attempts }) {
   if (!taken) return <p className="muted small">The question summary appears once a student has submitted.</p>;
   return (
     <div className="scroll">
-      <table className="grid">
+      <table className="grid stack">
         <thead><tr><th>#</th><th>Question</th><th className="num">Correct</th><th className="num">Wrong</th><th className="num">No answer</th><th className="num">% correct</th><th>Choices picked</th></tr></thead>
         <tbody>
           {stats.map((st, n) => (
             <tr key={st.q.id}>
-              <td>{n + 1}</td>
-              <td>{st.q.text}</td>
-              <td className="num">{st.right}</td><td className="num">{st.wrong}</td><td className="num">{st.blank}</td>
-              <td className={"num " + (st.pct >= 75 ? "ok" : st.pct < 50 ? "bad" : "")}>{st.pct}%</td>
-              <td className="small">{st.choices.map((c) => <span key={c.label} className={"pick " + (c.correct ? "ok" : "")}>{c.correct ? "✓ " : ""}{c.label}: {c.count}</span>)}</td>
+              <td data-label="Number">{n + 1}</td>
+              <td data-label="Question">{st.q.text}</td>
+              <td className="num" data-label="Correct">{st.right}</td><td className="num" data-label="Wrong">{st.wrong}</td><td className="num" data-label="No answer">{st.blank}</td>
+              <td className={"num " + (st.pct >= 75 ? "ok" : st.pct < 50 ? "bad" : "")} data-label="% correct">{st.pct}%</td>
+              <td className="small" data-label="Choices picked">{st.choices.map((c) => <span key={c.label} className={"pick " + (c.correct ? "ok" : "")}>{c.correct ? "✓ " : ""}{c.label}: {c.count}</span>)}</td>
             </tr>
           ))}
         </tbody>
@@ -121,18 +121,18 @@ function Results({ db, quiz, quizId, students, attempts }) {
       <QuestionSummary quiz={quiz} attempts={attempts} />
       <h3 style={{ margin: "16px 0 6px" }}><Icon name="users" /> Students</h3>
       <div className="scroll">
-        <table className="grid">
+        <table className="grid stack">
           <thead><tr><th>Student</th><th>Status</th><th>Started</th><th className="num">Score</th><th className="num">Warnings</th><th>What was recorded</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map(({ key, r, a }) => (
               <React.Fragment key={key}>
               <tr>
                 <td>{r.name} <span className="muted small">{studentNo(a ? a.id : r.id)}</span></td>
-                <td>{!a ? "Not started" : a.submitted ? (a.late ? "Late" : "Submitted") : "In progress"}</td>
-                <td className="small">{(a && when(a.started)) || "–"}</td>
-                <td className="num">{a && a.submitted ? fmtNum(a.points) + " / " + fmtNum(a.total) : "–"}</td>
-                <td className={"num" + (a && a.violations >= quiz.maxViolations && quiz.lockdown ? " bad" : "")}>{a ? a.violations : "–"}</td>
-                <td className="small">{a && a.events.length ? a.events.map((e) => (EVENT_LABEL[e.type] || e.type) + " " + new Date(e.t).toLocaleTimeString()).join(", ") : ""}{a && a.submitted ? <span className="muted"> · submitted {when(a.submitted)}</span> : null}</td>
+                <td data-label="Status">{!a ? "Not started" : a.submitted ? (a.late ? "Late" : "Submitted") : "In progress"}</td>
+                <td className="small" data-label="Started">{(a && when(a.started)) || "–"}</td>
+                <td className="num" data-label="Score">{a && a.submitted ? fmtNum(a.points) + " / " + fmtNum(a.total) : "–"}</td>
+                <td className={"num" + (a && a.violations >= quiz.maxViolations && quiz.lockdown ? " bad" : "")} data-label="Warnings">{a ? a.violations : "–"}</td>
+                <td className="small" data-label="Recorded">{a && a.events.length ? a.events.map((e) => (EVENT_LABEL[e.type] || e.type) + " " + new Date(e.t).toLocaleTimeString()).join(", ") : ""}{a && a.submitted ? <span className="muted"> · submitted {when(a.submitted)}</span> : null}</td>
                 <td className="right"><span className="actions">
                   {a && a.submitted && a.answers && <button type="button" className="btn small" onClick={() => setOpen(open === key ? null : key)}><Icon name="eye" /> {open === key ? "Hide answers" : "Answers"}</button>}
                   {a && <button type="button" className="btn small" onClick={() => reset(key, r.name)}><Icon name="refresh" /> Allow retake</button>}
