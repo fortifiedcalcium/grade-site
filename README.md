@@ -12,7 +12,7 @@
 * `/` – students sign in with **student number + PIN** and see their grades (same frame as the instructor page: header, tabs, cards and tables).
 * `/teacher` – you sign in with email + password, edit scores in a spreadsheet-style grid, import the Excel class record, add and delete students and sections, see/reset PINs, and edit weights and maximum scores.
 
-Stack: React 19, Vite, Supabase (Postgres + Auth + Realtime), hosted on Firebase Hosting.
+Stack: Next.js 16 (static export), React 19, Supabase (Postgres + Auth + Realtime), hosted on Firebase Hosting.
 
 ## 1. Supabase setup (about 10 minutes)
 
