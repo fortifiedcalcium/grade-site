@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import QuizPanel from "../src/pages/QuizPanel.jsx";
+import QuizPanel from "../src/screens/QuizPanel.jsx";
 import { draftName, readDraft, restoreDraft, writeDraft } from "../src/lib/quizDraft.js";
 
 const KEY = "secretkey123";

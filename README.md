@@ -31,13 +31,19 @@ Paste `supabase/seed.local.sql` into the SQL Editor and run it (after `schema.sq
 ## 4. Run and deploy
 
 ```
-cp .env.example .env     # fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+cp .env.example .env     # fill in NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY
 npm install
-npm run dev              # http://localhost:5173  (teacher: /teacher)
+npm run dev              # http://localhost:3000  (teacher: /teacher)
 npm run deploy           # builds and publishes to Firebase Hosting
 ```
 
 The keys are read when the site is built, so run `npm run deploy` from a machine that has the `.env` file.
+
+The site is a Next.js app exported as plain files (`out/`), so Firebase Hosting serves it with no Next.js server. The student page is
+`app/page.jsx`, the instructor page is `app/teacher/page.jsx`, and the screens themselves are in `src/screens`. After the build,
+`scripts/external-scripts.mjs` moves Next.js's inline scripts into files so the strict Content-Security-Policy in `firebase.json` still
+holds. `npm run preview` serves the finished build on http://localhost:5050 with the same rules and headers as the live site. An older
+`.env` with the `VITE_` names keeps working.
 
 ## 5. First use
 

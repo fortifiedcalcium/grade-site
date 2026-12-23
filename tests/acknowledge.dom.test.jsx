@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { GradeView } from "../src/pages/StudentPortal.jsx";
+import { GradeView } from "../src/screens/StudentPortal.jsx";
 
 const section = { name: "A", scheme: { passEquiv: 3, categories: [{ id: "q", title: "Quizzes", weight: 100, items: [{ k: "q1", label: "Quiz 1", max: 10 }] }] } };
 const data = (record) => ({ record: { id: "S1", name: "Ana", sec: "a", s: { q1: 9 }, ...record }, section, meta: {} });

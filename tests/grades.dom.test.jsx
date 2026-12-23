@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
-import GradesTab from "../src/pages/teacher/GradesTab.jsx";
+import GradesTab from "../src/screens/teacher/GradesTab.jsx";
 
 const sections = {
   a: { name: "Section A", scheme: { passEquiv: 3, categories: [{ id: "q", title: "Quizzes", weight: 100, items: [{ k: "q1", label: "Quiz 1", max: 10 }] }] } },

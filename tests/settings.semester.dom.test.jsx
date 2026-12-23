@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
-import SettingsTab from "../src/pages/teacher/SettingsTab.jsx";
+import SettingsTab from "../src/screens/teacher/SettingsTab.jsx";
 
 beforeEach(() => { cleanup(); window.sessionStorage.clear(); });
 

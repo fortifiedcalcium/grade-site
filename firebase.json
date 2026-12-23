@@ -2,13 +2,17 @@
   "hosting": [
     {
       "site": "bulsu-cict-grades",
-      "public": "dist",
+      "public": "out",
       "ignore": [
         "firebase.json",
         "**/.*",
         "**/node_modules/**"
       ],
       "rewrites": [
+        {
+          "source": "/teacher{,/**}",
+          "destination": "/teacher.html"
+        },
         {
           "source": "**",
           "destination": "/index.html"
@@ -50,7 +54,7 @@
           ]
         },
         {
-          "source": "/",
+          "source": "/{,teacher,teacher/**}",
           "headers": [
             {
               "key": "Cache-Control",
@@ -59,7 +63,7 @@
           ]
         },
         {
-          "source": "/assets/**",
+          "source": "/_next/static/**",
           "headers": [
             {
               "key": "Cache-Control",

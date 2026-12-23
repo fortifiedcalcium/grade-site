@@ -3,14 +3,14 @@
   "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Students view their own grades; the teacher edits them. React + Supabase, hosted on Firebase Hosting.",
+  "description": "Students view their own grades; the teacher edits them. Next.js (static export) + Supabase, hosted on Firebase Hosting.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "next dev",
+    "build": "next build && node scripts/external-scripts.mjs",
+    "preview": "npm run build && firebase serve --only hosting:bulsu-cict-grades --port 5050",
     "test": "vitest run --config vitest.config.js",
     "check-workbook": "node scripts/check-workbook.mjs",
-    "deploy": "vite build && firebase deploy --only hosting",
+    "deploy": "npm run build && firebase deploy --only hosting",
     "migrate-data": "node scripts/firebase-to-sql.mjs"
   },
   "engines": {
@@ -23,6 +23,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "jszip": "^3.10.2",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "xlsx": "0.18.5"
@@ -30,10 +31,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.16",
     "@testing-library/react": "^16.3.0",
-    "@vitejs/plugin-react": "6.1.2",
     "firebase-tools": "^15.34.2",
     "jsdom": "^24.1.3",
-    "vite": "8.3.5",
     "vitest": "5.0.5"
   }
 }

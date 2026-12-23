@@ -1,10 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 
-const env = import.meta.env;
-
+// Written out in full: Next.js replaces these exact names with their values when it builds (see next.config.mjs).
 export const supabaseConfig = {
-  url: env.VITE_SUPABASE_URL,
-  anonKey: env.VITE_SUPABASE_ANON_KEY,
+  url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
 };
 
 export const isConfigured = Boolean(supabaseConfig.url && supabaseConfig.anonKey);

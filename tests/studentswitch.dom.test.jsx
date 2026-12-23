@@ -15,7 +15,7 @@ const entry = (key, sec, name) => ({ key, record: { id: sec === "a" ? "S1" : "S1
 
 describe("student with two sections", () => {
   it("shows the plain student number and switches section", async () => {
-    const { GradeView } = await import("../src/pages/StudentPortal.jsx");
+    const { GradeView } = await import("../src/screens/StudentPortal.jsx");
     const a = entry("ka", "a", "BSIT 3-A"), b = entry("kb", "b", "BSIT 3-B");
     const onSwitch = vi.fn();
     render(<GradeView data={{ ...a, meta: { title: "T" }, others: [a, b] }} onRefresh={() => {}} onLogout={() => {}} onAcknowledge={() => {}} onSwitch={onSwitch} />);
@@ -25,7 +25,7 @@ describe("student with two sections", () => {
     expect(onSwitch).toHaveBeenCalledWith("kb");
   });
   it("hides the switcher for a student in one section", async () => {
-    const { GradeView } = await import("../src/pages/StudentPortal.jsx");
+    const { GradeView } = await import("../src/screens/StudentPortal.jsx");
     const a = entry("ka", "a", "BSIT 3-A");
     render(<GradeView data={{ ...a, meta: { title: "T" }, others: [a] }} onRefresh={() => {}} onLogout={() => {}} onAcknowledge={() => {}} />);
     expect(screen.queryByLabelText("Section")).toBeNull();

@@ -2,7 +2,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import PinsTab from "../src/pages/teacher/PinsTab.jsx";
+import PinsTab from "../src/screens/teacher/PinsTab.jsx";
 
 const sections = { a: { name: "BSIT 3-A" }, b: { name: "BSIT 3-B" } };
 const roster = {

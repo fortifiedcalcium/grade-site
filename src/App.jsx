@@ -1,10 +1,10 @@
 import React, { Suspense, lazy } from "react";
 import Icon from "./Icon.jsx";
-import StudentPortal from "./pages/StudentPortal.jsx";
+import StudentPortal from "./screens/StudentPortal.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { isConfigured } from "./supabase.js";
 
-const TeacherApp = lazy(() => import("./pages/teacher/TeacherApp.jsx"));
+const TeacherApp = lazy(() => import("./screens/teacher/TeacherApp.jsx"));
 
 function NotConfigured() {
   return (
@@ -20,10 +20,9 @@ function NotConfigured() {
   );
 }
 
-function Page() {
+function Page({ page }) {
   if (!isConfigured) return <NotConfigured />;
-  const isTeacher = window.location.pathname.replace(/\/+$/, "").startsWith("/teacher");
-  if (isTeacher) {
+  if (page === "teacher") {
     return (
       <Suspense fallback={<main className="shell narrow"><p className="muted">Loading…</p></main>}>
         <TeacherApp />
@@ -33,11 +32,12 @@ function Page() {
   return <StudentPortal />;
 }
 
-export default function App() {
+/* page: "student" or "teacher", set by the route (app/page.jsx, app/teacher/page.jsx). */
+export default function App({ page = "student" }) {
   return (
     <>
       <ThemeToggle />
-      <Page />
+      <Page page={page} />
     </>
   );
 }

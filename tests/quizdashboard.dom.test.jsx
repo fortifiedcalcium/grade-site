@@ -3,7 +3,7 @@ import React from "react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import { buildDashboard } from "../src/lib/quizDashboard.js";
-import QuizzesTab from "../src/pages/teacher/QuizzesTab.jsx";
+import QuizzesTab from "../src/screens/teacher/QuizzesTab.jsx";
 
 const NOW = Date.now();
 const questions = [
