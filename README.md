@@ -1,4 +1,4 @@
-# ALAB Student Portal (React + Supabase)
+# ALAB Student Portal (Next.js + Supabase)
 
 <p>
   <a href="pubmat/1-overview.png"><img src="pubmat/1-overview.png" width="49%" alt="Overview: new and current features of the student portal"></a>
