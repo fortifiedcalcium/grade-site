@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
+import TableBox from "../TableBox.jsx";
+import { Tab, TabPanel, Tabs } from "../Tabs.jsx";
 import Icon3D from "../Icon3D.jsx";
 import Siklab, { Empty } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
@@ -58,11 +60,12 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
           <button className="btn ghost" onClick={onLogout}><Icon name="logout" /> Sign out</button>
         </div>
       </header>
-      <nav className="tabs dock" role="tablist">
+      <Tabs className="tabs dock" label="Your class record">
         {(quizApi ? [...TABS, ["quizzes", "Quizzes", "quiz"]] : TABS).map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon3D name={icon} on={tab === id} /> {label}</button>
+          <Tab key={id} id={id} on={tab === id} onPick={setTab}><Icon3D name={icon} on={tab === id} /> {label}</Tab>
         ))}
-      </nav>
+      </Tabs>
+      <TabPanel id={tab}>
 
       {tab === "quizzes" && quizApi && <QuizPanel quizApi={quizApi} quizKey={data.key} onSubmitted={onQuizSubmitted} />}
 
@@ -128,8 +131,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
         <div className="score-list">
           {view.scheme.categories.map((c) => (
             <section className="card flush" key={c.id}>
-              <div className="scroll">
-                <table className="grid">
+              <TableBox label={c.title + " scores"}>
                   <thead><tr><th>{c.title} ({fmtNum(c.weight)}%)</th><th className="num">Score</th><th className="num">Max</th></tr></thead>
                   <tbody>
                     {(c.items || []).map((i) => {
@@ -143,8 +145,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+                </TableBox>
             </section>
           ))}
         </div>
@@ -154,21 +155,20 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
         <Empty>Your section's grading details are not available yet.</Empty>
       ) : (
         <section className="card flush">
-          {view.scheme.scaleNote && <p className="muted small" style={{ padding: "10px 14px 0", margin: 0 }}>{view.scheme.scaleNote}</p>}
-          <div className="scroll">
-            <table className="grid">
+          {view.scheme.scaleNote && <p className="muted small card-note" style={{ margin: "14px 0 12px" }}>{view.scheme.scaleNote}</p>}
+          <TableBox label="Grade scale">
               <thead><tr><th>Range</th><th className="num">Equivalent</th></tr></thead>
               <tbody>
                 {[...usableScale(view.scheme.scale)].sort((a, b) => b.min - a.min).map((r) => (
                   <tr key={r.min} className={r.eq === view.grade.equiv && !view.grade.pending ? "hl" : ""}>
-                    <td>{r.range}</td><td className="num">{r.eq.toFixed(2)}</td>
+                    <td>{r.range}{r.eq === view.grade.equiv && !view.grade.pending && <span className="sr-only"> (your grade)</span>}</td><td className="num">{r.eq.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         </section>
       ))}
+      </TabPanel>
       {meta.note && <p className="muted small note">{meta.note}</p>}
     </main>
   );
@@ -265,7 +265,7 @@ export default function StudentPortal() {
         </label>
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
-        <p className="muted small">Your grades are private. Do not share your PIN.</p>
+        <p className="muted small">Your grades are private. Do not share your PIN.<br />What the portal keeps about you: <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>
         <a className="btn center" href="/teacher"><Icon name="user" /> Instructor sign in</a>
       </form>
     </main>

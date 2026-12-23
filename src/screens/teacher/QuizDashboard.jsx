@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { Empty } from "../../Siklab.jsx";
 import Icon3D from "../../Icon3D.jsx";
 import { Badge } from "../../Shape.jsx";
@@ -64,8 +65,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
       {d.live.length > 0 && (
         <section className="card flush" aria-label="In progress now">
           <h2 className="card-title"><Icon name="play" size={20} /> In progress now</h2>
-          <div className="scroll">
-            <table className="grid">
+          <TableBox label="Quizzes in progress now">
               <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="clock" num>Time left</Th><Th icon="flag" num>Warnings</Th></tr></thead>
               <tbody>
                 {d.live.map((a) => (
@@ -76,15 +76,13 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         </section>
       )}
 
       <section className="card flush" aria-label="Quizzes at a glance">
         <h2 className="card-title"><Icon name="summary" size={20} /> Quizzes at a glance</h2>
-        <div className="scroll">
-          <table className="grid stack">
+        <TableBox label="Quizzes at a glance" className="grid stack">
             <thead><tr><Th icon="quiz">Quiz</Th><Th icon="done">Submitted</Th><Th icon="play" num>In progress</Th><Th icon="hourglass">Not started</Th><Th icon="star">Average score</Th><Th icon="trend" num>Lowest – highest</Th><Th icon="flag" num>With warnings</Th></tr></thead>
             <tbody>
               {d.rows.map((r) => (
@@ -104,8 +102,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </TableBox>
       </section>
 
       <section className="card flush" aria-label="Hardest questions">
@@ -113,8 +110,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
         {d.hardest.length === 0 ? <p className="muted small card-note">Appears after the first on-time submission.</p> : (
           <>
             <p className="muted small card-note">The five questions the fewest students got right. A blank answer counts as not right.</p>
-            <div className="scroll">
-              <table className="grid stack">
+            <TableBox label="Hardest questions" className="grid stack">
                 <thead><tr><Th icon="quiz">Quiz</Th><th className="num">#</th><Th icon="note">Question</Th><Th icon="check">Answered correctly</Th></tr></thead>
                 <tbody>
                   {d.hardest.map((h) => (
@@ -124,8 +120,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </TableBox>
           </>
         )}
       </section>
@@ -135,8 +130,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
         {d.review.length === 0 ? <p className="muted small card-note">Nothing to review: no warnings, late or unsubmitted attempts.</p> : (
           <>
             <p className="muted small card-note">A warning is not proof of cheating: a call or a locked screen adds one too. Open the quiz to see the times.</p>
-            <div className="scroll">
-              <table className="grid stack">
+            <TableBox label="Attempts to review" className="grid stack">
                 <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="info">What happened</Th></tr></thead>
                 <tbody>
                   {d.review.map((a) => (
@@ -146,8 +140,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </TableBox>
           </>
         )}
       </section>

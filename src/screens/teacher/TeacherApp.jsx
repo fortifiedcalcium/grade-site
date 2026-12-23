@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Tab, TabPanel, Tabs } from "../../Tabs.jsx";
 import Icon from "../../Icon.jsx";
 import Icon3D from "../../Icon3D.jsx";
 import Siklab from "../../Siklab.jsx";
@@ -97,13 +98,13 @@ const TABS = [
 /* A column beside the page on wide screens, a row above it on tablets, and a bar at the bottom on phones, where a tab shows its short name. */
 export function TeacherTabs({ tab, onPick }) {
   return (
-    <nav className="tabs rail dock" role="tablist">
+    <Tabs className="tabs rail dock" label="Instructor pages">
       {TABS.map(([id, label, icon, more]) => (
-        <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => onPick(id)}>
+        <Tab key={id} id={id} on={tab === id} onPick={onPick}>
           <span className="tab-icon"><Icon3D name={icon} on={tab === id} /></span> <span>{label}{more && <span className="tab-more">{more}</span>}</span>
-        </button>
+        </Tab>
       ))}
-    </nav>
+    </Tabs>
   );
 }
 
@@ -168,7 +169,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
         </div>
       </header>
       <TeacherTabs tab={tab} onPick={setTab} />
-      <div className="tab-body">
+      <TabPanel id={tab} className="tab-body">
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
       {loading ? (
         <p className="muted">Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</p>
@@ -183,7 +184,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
       ) : (
         <SettingsTab {...ctx} />
       )}
-      </div>
+      </TabPanel>
     </main>
   );
 }

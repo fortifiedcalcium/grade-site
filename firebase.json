@@ -14,6 +14,14 @@
           "destination": "/teacher.html"
         },
         {
+          "source": "/privacy",
+          "destination": "/privacy.html"
+        },
+        {
+          "source": "/terms",
+          "destination": "/terms.html"
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }
@@ -54,7 +62,7 @@
           ]
         },
         {
-          "source": "/{,teacher,teacher/**}",
+          "source": "/{,teacher,teacher/**,privacy,terms}",
           "headers": [
             {
               "key": "Cache-Control",

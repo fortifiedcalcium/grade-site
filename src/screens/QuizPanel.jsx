@@ -40,13 +40,15 @@ function QuizRules({ maxViolations, open }) {
         <li>Pressing the Print Screen key.</li>
       </ul>
       <p className="small">Blocked, but not counted: selecting text, right-clicking, and keyboard shortcuts such as Ctrl or Cmd + C, V, X, A, P, S or U.</p>
-      <p className="small">
-        After <strong>{maxViolations} warning{maxViolations === 1 ? "" : "s"}</strong> your quiz is submitted automatically with the answers you have so far.
-        Things that happen within 1.5 seconds of each other count once. Your instructor sees each warning and the time it happened.
-        Closing or reloading the page does not stop the timer or clear your warnings. Your answers are saved as you go: if the
-        page closes, sign in again and press Resume quiz. If your submit arrives after the time limit, only the answers that were
-        saved online in time are graded: answers shown as "Saved on this device only" do not count.
-      </p>
+      <p className="small">After <strong>{maxViolations} warning{maxViolations === 1 ? "" : "s"}</strong> your quiz is submitted automatically with the answers you have so far.</p>
+      <p className="small"><strong>Good to know:</strong></p>
+      <ul className="small">
+        <li>Things that happen within 1.5 seconds of each other count once.</li>
+        <li>Your instructor sees each warning and the time it happened.</li>
+        <li>Closing or reloading the page does not stop the timer or clear your warnings.</li>
+        <li>Your answers are saved as you go: if the page closes, sign in again and press Resume quiz.</li>
+        <li>If your submit arrives after the time limit, only the answers that were saved online in time are graded: answers shown as "Saved on this device only" do not count.</li>
+      </ul>
       <p className="small"><strong>Before you start:</strong> turn on Do Not Disturb, close other apps and tabs, charge your device, and keep your screen from turning off by itself.</p>
     </details>
   );
@@ -240,7 +242,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
 
   return (
     <div className={"quiz-run" + (lockdown ? " quiz-lock" : "") + (barOpen ? "" : " bar-closed")}>
-      <section className="card quiz-bar" id="quiz-bar" role="status">
+      <section className="card quiz-bar" id="quiz-bar" aria-label="Quiz status">
         <button type="button" className="btn small quiz-hide" onClick={() => setBarOpen(false)} aria-controls="quiz-bar" aria-expanded="true"><Icon name="close" /> Hide</button>
         <h2><Icon name="quiz" size={20} /> {title}</h2>
         <div className="row">
@@ -258,6 +260,8 @@ function QuizRun({ session, quizKey, api, onFinished }) {
         {lockdown && <p className="muted small">Stay on this page. Leaving it, copying or pasting is recorded and shown to your instructor; after {maxViolations} warnings the quiz is submitted automatically.</p>}
         {notice && <p className="banner" role="alert"><Icon name="alert" /> {notice}</p>}
       </section>
+      {/* read aloud: the ticking clock itself is not, or a screen reader would say every second */}
+      <p className="sr-only" role="status">{[left == null ? "" : left <= 60000 ? "Less than 1 minute left." : left <= 300000 ? "Less than 5 minutes left." : "", saveState === "device" ? (deviceOk.current ? "Answers are saved on this device only, not online yet." : "Answers are not being saved: do not close or reload this page.") : ""].filter(Boolean).join(" ")}</p>
       {!barOpen && (
         <button type="button" className={"quiz-pill" + (left != null && left < 60000 ? " warn" : "")} onClick={() => setBarOpen(true)} aria-controls="quiz-bar" aria-expanded="false">
           {left != null && <span><Icon name="clock" /> <span className="sr-only">Time left </span>{fmtClock(left)}</span>}
@@ -271,8 +275,8 @@ function QuizRun({ session, quizKey, api, onFinished }) {
 
       {questions.map((q, n) => (
         <section className="card" key={q.id}>
-          <p><strong>{n + 1}.</strong> {q.text} <span className="muted small quiz-pts">({fmtNum(Number(q.points) || 1)} pt{Number(q.points) === 1 ? "" : "s"})</span></p>
-          <div className="quiz-opts" role="radiogroup" aria-label={"Question " + (n + 1)}>
+          <p id={"question-" + n}><strong>{n + 1}.</strong> {q.text} <span className="muted small quiz-pts">({fmtNum(Number(q.points) || 1)} pt{Number(q.points) === 1 ? "" : "s"})</span></p>
+          <div className="quiz-opts" role="radiogroup" aria-labelledby={"question-" + n}>
             {q.type === "tf"
               ? [[true, "True"], [false, "False"]].map(([v, label]) => (
                 <label className="inline quiz-opt" key={label}>

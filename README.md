@@ -129,6 +129,8 @@ Students have no accounts. Each record is stored under a secret key derived (PBK
 Things to know:
 * **No lockout**: guesses are not rate-limited. Random 6-character PINs (about 887 million combinations) make guessing impractical, but do not replace them with short or easy PINs.
 * PINs are stored in plain text in `enrollments` (readable only by the instructor of that section) so you can look them up and re-issue them.
+* Accessibility: text size, contrast, font and movement options are behind the person icon in the display settings, the round button at the lower right of every page (`src/DisplayOptions.jsx`). Give every new input and table a name (`src/TableBox.jsx`), and never signal something by color alone.
+* The privacy notice (`/privacy`) and terms (`/terms`) are in `src/screens/Legal.jsx`. They describe what the portal really does, so update them when it stores, shares or records something new, and delete sections one year after their semester, as the notice promises.
 * Data Privacy Act (RA 10173): grades are personal data. Keep the Supabase project private, share PINs individually, and delete data when no longer needed.
 * Students use plain HTTPS requests, so there is no cap on how many can open the page at once. Free Supabase projects pause after a week without activity; open the dashboard to resume.
 

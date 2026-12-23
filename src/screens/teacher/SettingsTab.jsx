@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { ask, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import { termOf, termsOf, LEGACY_TERM } from "../../lib/terms.js";
@@ -66,8 +67,7 @@ function SectionEditor({ db, id, section, roster, terms }) {
         <label><Icon name="check" /> Passing equivalent (at or below)<input type="number" step="0.25" value={s.scheme.passEquiv} onChange={(e) => setS({ ...s, scheme: { ...s.scheme, passEquiv: Number(e.target.value) } })} /></label>
         <label className="inline"><input type="checkbox" checked={!!s.scheme.holdFinal} onChange={(e) => setS({ ...s, scheme: { ...s.scheme, holdFinal: e.target.checked } })} /> Show "pending" until the final exam is recorded</label>
       </div>
-      <div className="scroll">
-      <table className="grid stack">
+      <TableBox label="Grade categories" className="grid stack">
         <thead><tr><th>Category</th><th className="num">Weight %</th><th>Items (max score)</th><th><span className="sr-only">Remove category</span></th></tr></thead>
         <tbody>
           {s.scheme.categories.map((c, ci) => (
@@ -88,8 +88,7 @@ function SectionEditor({ db, id, section, roster, terms }) {
             </tr>
           ))}
         </tbody>
-      </table>
-      </div>
+      </TableBox>
       <p><button type="button" className="btn small" onClick={addCategory}><Icon name="plus" /> Add category</button></p>
       {total !== 100 && <p className="error" role="alert"><Icon name="alert" /> Weights add up to {total}%, not 100%.</p>}
       <p className="muted small">Changing a maximum score or weight changes every student's computed grade immediately.</p>
@@ -162,7 +161,7 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
       <h2><Icon name="calendar" /> Semesters</h2>
       <div className="card">
         <p className="muted small">Every section belongs to one semester, and the Grades and Students screens show one semester at a time. New sections and imports go to the semester you choose, so earlier semesters are never overwritten.</p>
-        <table className="grid">
+        <table className="grid" aria-label="Semesters">
           <thead><tr><th>Semester</th><th className="num">Sections</th><th className="num">Students</th></tr></thead>
           <tbody>
             {terms.map((t) => {

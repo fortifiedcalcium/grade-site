@@ -79,7 +79,7 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
     <div className="card noprint" role="region" aria-label="Email PINs">
       <Busy show={busy} text="Working on the emails… Please keep this page open." />
       <div className="row"><strong>Email PINs to students</strong><button className="btn small ghost" onClick={onClose}>Close</button></div>
-      <p className="muted small">Each student gets only their own PIN, sent from the site (replies go to {t.replyTo || me || "you"}). Type emails in the Email column, or use **Import emails (CSV)** in the toolbar above.</p>
+      <p className="muted small">Each student gets only their own PIN, sent from the site (replies go to {t.replyTo || me || "you"}). Type emails in the Email column, or open <strong>PIN files</strong> above and choose <strong>Import emails (CSV)</strong>.</p>
       <div className="row">
         <label className="inline">Send to
           <select value={scope} onChange={(e) => setScope(e.target.value)}>

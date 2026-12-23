@@ -18,6 +18,17 @@ export const PALETTES = [
 const read = (key) => { try { return localStorage.getItem(key); } catch { return null; /* storage blocked */ } };
 const write = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
 
+/* Accessibility options (src/DisplayOptions.jsx), written on <html> as data-text, data-contrast, data-font and data-motion. The first value is the usual one. */
+export const DISPLAY = { text: ["normal", "large", "largest"], contrast: ["normal", "more"], font: ["normal", "plain"], motion: ["normal", "less"] };
+const asks = (query) => !!window.matchMedia && window.matchMedia(query).matches;
+/* Until the person chooses here, contrast and movement follow what they asked of their device. */
+export function getDisplay() {
+  const device = { contrast: asks("(prefers-contrast: more)") ? "more" : "normal", motion: asks("(prefers-reduced-motion: reduce)") ? "less" : "normal" };
+  return Object.fromEntries(Object.entries(DISPLAY).map(([key, values]) => { const saved = read("display-" + key); return [key, values.includes(saved) ? saved : device[key] || values[0]]; }));
+}
+export function applyDisplay(display) { for (const key of Object.keys(DISPLAY)) document.documentElement.dataset[key] = display[key]; }
+export function saveDisplay(key, value) { write("display-" + key, value); document.documentElement.dataset[key] = value; }
+
 /* light or dark */
 export function getTheme() {
   const saved = read(KEY);

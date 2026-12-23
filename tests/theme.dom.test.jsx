@@ -16,17 +16,18 @@ beforeEach(() => {
 describe("theme toggle", () => {
   it("is on the page and switches the theme and remembers it", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
     const btn = screen.getByRole("button", { name: /dark theme/i });
-    expect(btn.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(btn);
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.getAttribute("aria-label")).toBe("Light theme");   // says what the button shows
     fireEvent.click(btn);
     expect(document.documentElement.dataset.theme).toBe("light");
   });
   it("offers color themes, applies the chosen one and remembers it", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
     const opener = screen.getByRole("button", { name: /colors/i });
     expect(screen.queryByRole("group", { name: /color theme/i })).toBeNull();
     fireEvent.click(opener);

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
 import { sheetsFromWorkbook, parseClassRecord } from "../../lib/importer.js";
@@ -56,23 +57,21 @@ export default function ImportTab({ db, meta, sections, roster, takenIds }) {
           Reads every visible sheet of your class record into the semester you choose below; earlier semesters are left untouched. Scores in the file replace the scores in the database for the same students.
           Existing students keep their PINs; new students get a new PIN.
         </p>
-        <input type="file" accept=".xlsx,.xlsm,.xls,.csv" onChange={onFile} disabled={busy} />
+        <input type="file" aria-label="Class record file" accept=".xlsx,.xlsm,.xls,.csv" onChange={onFile} disabled={busy} />
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
       </div>
 
       {parsed && (
         <div className="card">
           <h2><Icon name="check" /> Ready to import: {fileName}</h2>
-          <div className="scroll">
-          <table className="grid">
+          <TableBox label="Sections to import">
             <thead><tr><th>Section</th><th className="num">Students</th><th>Categories</th></tr></thead>
             <tbody>
               {parsed.sections.map((s) => (
                 <tr key={s.id}><td>{s.name}</td><td className="num">{s.count}</td><td>{s.scheme.categories.map((c) => c.title + " " + c.weight + "%").join(", ")}</td></tr>
               ))}
             </tbody>
-          </table>
-          </div>
+          </TableBox>
           {parsed.notes.map((n, i) => <p key={"n" + i} className="muted small">{n}</p>)}
           {parsed.warnings.length > 0 && (
             <details open>

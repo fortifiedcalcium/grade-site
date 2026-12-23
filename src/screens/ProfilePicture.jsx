@@ -32,7 +32,7 @@ export default function ProfilePicture({ photo, onChange }) {
     if (!f) return;
     let small;
     try { small = await working("Preparing your picture…", () => shrinkPhoto(f)); } catch (err) { tellFailed("Picture not used", err); return; }
-    if (await ask({ title: "Use this picture?", image: small, text: "Only you and your instructors can see it. Your instructor can remove it if it is not appropriate.", confirm: "Save picture" })) save(small, "Saving your picture…");
+    if (await ask({ title: "Use this picture?", image: small, text: "A picture is optional. By saving it, you agree that the portal keeps it. Only you and your instructors can see it. You can remove it at any time, and your instructor can remove it if it is not appropriate.", confirm: "Save picture" })) save(small, "Saving your picture…");
   };
   return (
     <>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { Empty } from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
 import Menu from "../../Menu.jsx";
@@ -15,7 +16,7 @@ import { buildReport, FORMATS } from "../../lib/report.js";
 import { downloadBlob, loadAssets, makeReportFile } from "../../lib/exporters.js";
 import { parseScoreInput, fmt2, fmtNum } from "../../lib/util.js";
 
-function ScoreCell({ value, max, onCommit }) {
+function ScoreCell({ label, value, max, onCommit }) {
   const shown = value == null ? "" : String(value);
   const [text, setText] = useState(shown);
   const [state, setState] = useState("");
@@ -47,6 +48,8 @@ function ScoreCell({ value, max, onCommit }) {
       data-perf={perf}
       value={text}
       inputMode="decimal"
+      aria-label={label + ", out of " + fmtNum(max)}
+      aria-invalid={over || state === "error" || undefined}
       title={over ? "Higher than the maximum of " + max : state === "error" ? "Not saved – try again" : ""}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -225,8 +228,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
         </div>
       )}
       <div className="card flush">
-        <div className="scroll tall">
-          <table className="grid sheet">
+        <TableBox label="Scores" className="grid sheet" tall>
             <thead>
               <tr>
                 <th rowSpan={2} className="stick l1">
@@ -253,7 +255,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                     <td className="stick l2">{r.name}</td>
                     {items.map((i) => (
                       <td key={i.k} className="num">
-                        <ScoreCell value={r.s[i.k]} max={i.max} onCommit={(v) => saveScore(db, r.key, i.k, v)} />
+                        <ScoreCell label={r.name + ", " + i.label} value={r.s[i.k]} max={i.max} onCommit={(v) => saveScore(db, r.key, i.k, v)} />
                       </td>
                     ))}
                     {showFinal && (
@@ -278,7 +280,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                 {statCells.map(([label, pick]) => (
                   <tr key={pick} className="stat">
                     <th className="stick l1">{label}</th>
-                    <th className="stick l2"></th>
+                    <td className="stick l2"></td>
                     {items.map((i) => <td key={i.k} className="num">{fmtStat(stats.items[i.k][pick])}</td>)}
                     {showFinal && (
                       <>
@@ -293,15 +295,13 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                 ))}
               </tfoot>
             )}
-          </table>
-        </div>
+          </TableBox>
       </div>
       {showStats && rows.length > 0 && (
         <section className="card flush" aria-label="Statistics by component">
           <h2 className="card-title"><Icon name="summary" /> Statistics</h2>
           <p className="muted small card-note">Points earned out of each component's weight, for the {rows.length} student{rows.length === 1 ? "" : "s"} shown. Blank scores are not counted. "Average scored by" is the student whose points are closest to the average.</p>
-          <div className="scroll">
-            <table className="grid">
+          <TableBox label="Highest, lowest and average points">
               <thead><tr><th>Component</th><th className="num">Weight</th><th className="num">Counted</th><th className="num">Highest</th><th className="num">Lowest</th><th className="num">Average</th><th>Highest scored by</th><th>Lowest scored by</th><th>Average scored by</th></tr></thead>
               <tbody>
                 {stats.cats.map((c) => (
@@ -319,8 +319,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                   </tr>
                 )}
               </tbody>
-            </table>
-          </div>
+            </TableBox>
         </section>
       )}
       {msg && <div className="banner info" role="status"><Icon name="info" /> {msg}</div>}

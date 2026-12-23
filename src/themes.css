@@ -116,3 +116,5 @@
 }
 /* Before the browser code sets data-theme */
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) { --bg: #1c0c12; --ink: #ffe9ee; color-scheme: dark; } }
+/* "Stronger contrast" (src/DisplayOptions.jsx): quieter text and thin lines take the full text colour. Three times :root, to win over every theme. */
+:root:root:root[data-contrast="more"] { --muted: var(--ink); --line: var(--ink); --field: var(--ink); --bg: var(--surface); }

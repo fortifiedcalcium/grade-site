@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
@@ -65,8 +66,7 @@ function QuestionSummary({ quiz, attempts }) {
   const taken = stats.length ? stats[0].taken : 0;
   if (!taken) return <p className="muted small">The question summary appears once a student has submitted.</p>;
   return (
-    <div className="scroll">
-      <table className="grid stack">
+    <TableBox label="Question summary" className="grid stack">
         <thead><tr><th>#</th><th>Question</th><th className="num">Correct</th><th className="num">Wrong</th><th className="num">No answer</th><th className="num">% correct</th><th>Choices picked</th></tr></thead>
         <tbody>
           {stats.map((st, n) => (
@@ -79,8 +79,7 @@ function QuestionSummary({ quiz, attempts }) {
             </tr>
           ))}
         </tbody>
-      </table>
-    </div>
+      </TableBox>
   );
 }
 
@@ -121,8 +120,7 @@ function Results({ db, quiz, quizId, students, attempts }) {
       <h3 style={{ margin: "12px 0 6px" }}><Icon name="summary" /> Question summary</h3>
       <QuestionSummary quiz={quiz} attempts={attempts} />
       <h3 style={{ margin: "16px 0 6px" }}><Icon name="users" /> Students</h3>
-      <div className="scroll">
-        <table className="grid stack">
+      <TableBox label="Student results" className="grid stack">
           <thead><tr><th>Student</th><th>Status</th><th>Started</th><th className="num">Score</th><th className="num">Warnings</th><th>What was recorded</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map(({ key, r, a }) => (
@@ -143,8 +141,7 @@ function Results({ db, quiz, quizId, students, attempts }) {
               </React.Fragment>
             ))}
           </tbody>
-        </table>
-      </div>
+        </TableBox>
       {msg && <p className="small" role="status">{msg}</p>}
     </>
   );
@@ -220,7 +217,7 @@ function QuizEditor({ db, id, initial, section, roster, records, attempts, isNew
             {items.map((i) => <option key={i.k} value={i.k}>{i.cat} – {i.label} (max {fmtNum(i.max)})</option>)}
           </select>
         </label>
-        <label><Icon name="clock" /> Time limit (minutes, empty = none)<input type="number" min="1" max="600" value={quiz.timeLimit || ""} onChange={(e) => set({ timeLimit: e.target.value ? Number(e.target.value) : null })} /></label>
+        <label><Icon name="clock" /> Time limit in minutes<input type="number" placeholder="No limit" min="1" max="600" value={quiz.timeLimit || ""} onChange={(e) => set({ timeLimit: e.target.value ? Number(e.target.value) : null })} /></label>
       </div>
       <fieldset className="card" style={{ margin: "0 0 12px" }}>
         <legend><strong><Icon name="lock" /> Anti-cheat</strong></legend>

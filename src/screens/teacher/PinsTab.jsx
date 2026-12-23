@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import TableBox from "../../TableBox.jsx";
 import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
@@ -147,9 +148,8 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
       {msg && <div className="banner info" role="status"><Icon name="info" /> {msg}</div>}
       {emailing && <EmailPanel db={db} user={user} roster={roster} sections={sections} activeId={activeId} termIds={picker.allIds} term={picker.showTerm ? picker.term : ""} selectedIds={sel.selected} onClose={() => setEmailing(false)} />}
       <div className="card flush">
-        <div className="scroll tall">
-          <table className="grid stack pins">
-            <thead><tr><th className="noprint"><input type="checkbox" aria-label="Select all students" checked={sel.allOn} onChange={(e) => sel.setAll(e.target.checked)} /></th><th>Student no.</th><th>Name</th><th>Email</th><th>PIN</th><th className="noprint"></th></tr></thead>
+        <TableBox label="Students and PINs" className="grid stack pins" tall>
+            <thead><tr><th className="noprint"><input type="checkbox" aria-label="Select all students" checked={sel.allOn} onChange={(e) => sel.setAll(e.target.checked)} /></th><th>Student no.</th><th>Name</th><th>Email</th><th>PIN</th><th className="noprint"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {rows.map(([id, r]) => (
                 <tr key={id}>
@@ -168,13 +168,12 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
               ))}
               {!rows.length && <tr><td colSpan={6} className="muted">No students.</td></tr>}
             </tbody>
-          </table>
-        </div>
+          </TableBox>
       </div>
       <form className="card row noprint" onSubmit={add}>
         <strong>Add a student to this section</strong>
-        <input placeholder="Student number" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
-        <input placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <input aria-label="Student number" placeholder="Student number" value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} />
+        <input aria-label="Full name" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <button className="btn primary" disabled={busy}><Icon name="plus" /> Add</button>
       </form>
       <p className="muted small noprint">Give each student their own PIN privately. Treat the PIN list like a grade sheet: it is personal data.</p>

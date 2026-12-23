@@ -5,6 +5,7 @@ import ThemeToggle from "./ThemeToggle.jsx";
 import { Backdrop } from "./Shape.jsx";
 import { Dialogs } from "./Dialog.jsx";
 import Footer from "./Footer.jsx";
+import Legal from "./screens/Legal.jsx";
 import { isConfigured } from "./supabase.js";
 
 const TeacherApp = lazy(() => import("./screens/teacher/TeacherApp.jsx"));
@@ -23,7 +24,10 @@ function NotConfigured() {
   );
 }
 
+const isLegal = (page) => page === "privacy" || page === "terms";
+
 function Page({ page }) {
+  if (isLegal(page)) return <Legal page={page} />;
   if (!isConfigured) return <NotConfigured />;
   if (page === "teacher") {
     return (
@@ -35,14 +39,26 @@ function Page({ page }) {
   return <StudentPortal />;
 }
 
-/* page: "student" or "teacher", set by the route (app/page.jsx, app/teacher/page.jsx). */
+/* First on every page: past the header and tabs with one key press. It is hidden until the keyboard reaches it. */
+function SkipLink() {
+  const go = () => {
+    const to = document.querySelector("[role=tabpanel]") || document.querySelector("main");
+    if (!to) return;
+    to.tabIndex = -1;
+    to.focus();
+  };
+  return <button type="button" className="btn primary skip noprint" onClick={go}>Skip to content</button>;
+}
+
+/* page: "student", "teacher", "privacy" or "terms", set by the route (app/…/page.jsx). */
 export default function App({ page = "student" }) {
   return (
     <>
+      <SkipLink />
       <Backdrop />
       <ThemeToggle />
       <Page page={page} />
-      <Footer />
+      <Footer newTab={!isLegal(page)} />
       <Dialogs />
     </>
   );
