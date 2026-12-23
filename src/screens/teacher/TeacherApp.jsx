@@ -5,6 +5,7 @@ import Icon3D from "../../Icon3D.jsx";
 import Siklab from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
 import { Seal } from "../../Shape.jsx";
+import RememberMe, { remember, remembered } from "../../RememberMe.jsx";
 import { getAuth, getDb } from "../../supabase.js";
 import { isTeacher, listen, listenEnrollments } from "../../lib/db.js";
 import { describeAuthError } from "../../lib/authErrors.js";
@@ -13,9 +14,13 @@ import PinsTab from "./PinsTab.jsx";
 import ImportTab from "./ImportTab.jsx";
 import QuizzesTab from "./QuizzesTab.jsx";
 import SettingsTab from "./SettingsTab.jsx";
+import { RetentionWarning } from "./Retention.jsx";
+
+const WHO = "remember-instructor";
 
 function SignIn() {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => remembered(WHO));
+  const [keep, setKeep] = useState(() => !!remembered(WHO));
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -35,6 +40,7 @@ function SignIn() {
       const creds = { email: email.trim(), password };
       const { data, error: err } = register ? await getAuth().signUp(creds) : await getAuth().signInWithPassword(creds);
       if (err) throw err;
+      if (!register) remember(WHO, keep, creds.email);
       if (register) {
         // With email confirmation on, Supabase answers an existing address with a user that has no identities
         if (data.user && data.user.identities && data.user.identities.length === 0) throw Object.assign(new Error("exists"), { code: "user_already_exists" });
@@ -61,6 +67,7 @@ function SignIn() {
         <label><Icon name="mail" /> Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label><Icon name="key" /> Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? "new-password" : "current-password"} /></label>
         {register && <label><Icon name="key" /> Confirm password<input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>}
+        {!register && <RememberMe on={keep} onChange={setKeep}>Saves your email on this device, not your password.</RememberMe>}
         {notice && <p className="banner info" role="status"><Icon name="info" /> {notice}</p>}
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? (register ? "Creating…" : "Signing in…") : (register ? "Create account" : "Sign in")}</button>
@@ -171,6 +178,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
       <TeacherTabs tab={tab} onPick={setTab} />
       <TabPanel id={tab} className="tab-body">
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
+      {!loading && tab !== "settings" && <RetentionWarning db={db} sections={mine} onOpen={() => setTab("settings")} />}
       {loading ? (
         <p className="muted">Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</p>
       ) : tab === "grades" ? (

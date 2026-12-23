@@ -53,10 +53,11 @@ function Privacy() {
       <p>The connection is encrypted, each record opens only with the right student number and PIN, and instructors can open only their own sections. No system is perfectly safe, so keep your PIN private. If a data breach puts you at real risk, you and the National Privacy Commission will be told as the law requires.</p>
 
       <h2>How long it is kept</h2>
-      <p>Up to one year after the semester ends, to allow for grade questions and completion of incomplete grades. Your instructor then deletes the section, along with its scores, PINs and quiz answers.</p>
+      <p>One year after the semester ends, to allow for grade questions and completion of incomplete grades. The portal then deletes the section automatically, along with its scores, PINs, quizzes and answers. Your name, student number, email and picture are deleted with it, unless you are still in another section.</p>
+      <p>Your instructor can delete a section earlier, or keep it a little longer while a grade question or an incomplete grade is still open. A section that was changed recently is also kept until it has not been used for 30 days.</p>
 
       <h2>What stays on your device</h2>
-      <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour, and keeps a copy of your answers while a quiz is open so you do not lose them. The portal has no advertising or tracking cookies.</p>
+      <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour. If you tick "Remember me", it also keeps your student number, but never your PIN; sign in without the tick to remove it. It keeps a copy of your answers while a quiz is open so you do not lose them. The portal has no advertising or tracking cookies.</p>
 
       <h2 id="your-rights">Your data rights</h2>
       <p>Under the Data Privacy Act, you have the right to:</p>

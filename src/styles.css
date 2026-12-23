@@ -33,6 +33,7 @@ ul:not([class*="tile"], [class*="point"]) > li::marker { color: var(--primary); 
 .login { display: grid; gap: 14px; padding: 28px 24px; }
 .login > h1, .login > .intro, .login > .center { text-align: center; }
 .login > p { margin: 0; } .login > p:not(.error, .banner) { text-align: center; text-wrap: balance; } .login p a { white-space: nowrap; }
+.remember label { width: fit-content; } .remember p { margin: 4px 0 0 34px; text-align: left; }
 .login-more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .login-more > .btn { padding-left: 8px; padding-right: 8px; text-align: center; }
 
@@ -180,6 +181,7 @@ body:has(.quiz-run) .look-panel { right: -56px; bottom: auto; top: calc(100% + 6
 /* text, notices, chips */
 .muted { color: var(--muted); } .small { font-size: .92rem; } .note { text-align: center; text-wrap: balance; }
 .error, .banner { display: block; margin: 0 0 14px; padding: 12px 18px; background: var(--danger); color: var(--on-danger); border-radius: var(--r-m); font-weight: 600; }
+.banner > p { margin: 0; } .banner > p + .btn { margin-top: 10px; }
 .banner.info { background: var(--t3); color: var(--ink); }
 .ok, .bad, .wait { font-weight: 600; }
 .ok { background: var(--ok-soft); color: var(--ok-ink); }

@@ -71,6 +71,8 @@ the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it agai
 
 A short tour (`src/GetStarted.jsx`) opens the first time a student signs in on a device; they can open it again from the sign-in page or the Summary tab.
 
+**Remember me** on the sign-in pages (`src/RememberMe.jsx`) keeps only the student number or the instructor's email on the device, never a PIN or password.
+
 Students can add their own picture by pressing the logo in their header; it then shows there instead of the logo. It is cropped to a
 square and shrunk on their device first to WebP (JPEG on Safari, which cannot make WebP; usually well under 30 KB, without the photo's location data) and stored in `student_photos`, which has no
 public address: only the student (with their key) and the instructors of their sections can see it. Instructors see it beside the name
@@ -137,6 +139,11 @@ Things to know:
 * Accessibility: text size, contrast, font and movement options are behind the person icon in the display settings, the round button at the lower right of every page (`src/DisplayOptions.jsx`). Give every new input and table a name (`src/TableBox.jsx`), and never signal something by color alone.
 * The privacy notice (`/privacy`) and terms (`/terms`) are in `src/screens/Legal.jsx`. They describe what the portal really does, so update them when it stores, shares or records something new, and delete sections one year after their semester, as the notice promises.
 * Data Privacy Act (RA 10173): grades are personal data. Keep the Supabase project private, share PINs individually, and delete data when no longer needed.
+* **Automatic deletion.** Every night the database deletes each section whose semester ended more than a year ago, with its enrollments, quizzes
+  and answers, and the students who are in no other section. It cannot be undone. The dates come from the semester's name (1st Semester ends
+  January 31, 2nd July 31, Summer August 31); other names are never deleted, and a section changed in the last 30 days waits. **Settings** shows
+  the dates, warns 30 days ahead and can keep a section 90 days longer. It is the `RETENTION` part of `supabase/schema.sql` and uses the `pg_cron` extension; turn it
+  off with `select cron.unschedule('delete-expired-sections');`.
 * Students use plain HTTPS requests, so there is no cap on how many can open the page at once. Free Supabase projects pause after a week without activity; open the dashboard to resume.
 
 ## Tests

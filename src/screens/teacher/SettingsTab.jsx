@@ -5,6 +5,7 @@ import { ask, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import { termOf, termsOf, LEGACY_TERM } from "../../lib/terms.js";
 import TermSelect from "../../lib/TermSelect.jsx";
+import Retention from "./Retention.jsx";
 import { codeOf, recalledTerm, rememberTerm } from "../../lib/sectionPicker.jsx";
 import { addSection, clearSectionScores, deleteSection, newCategoryId, newItemKey, saveMeta, saveSection } from "../../lib/db.js";
 
@@ -178,6 +179,7 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
           </p>
         )}
       </div>
+      <Retention db={db} sections={sections} />
       <h2><Icon name="users" /> Sections</h2>
       <form className="card row" onSubmit={createSection}>
         <strong>Add a section</strong>

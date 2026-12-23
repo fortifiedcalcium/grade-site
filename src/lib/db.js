@@ -427,6 +427,10 @@ export async function deleteSection(db, id) {
   return unwrap(await db.rpc("delete_section", { p_id: id }));
 }
 
+/* Automatic deletion one year after the semester: { on, sections: { id: "YYYY-MM-DD" or null }, log }. Rejects on a database without it. */
+export async function retentionStatus(db) { return unwrap(await db.rpc("retention_status")); }
+export async function keepSectionLonger(db, id) { return unwrap(await db.rpc("keep_section_longer", { p_id: id })); }
+
 /* Item keys are never reused, so a deleted item's old scores cannot reappear under a new item. */
 export const newItemKey = (catId) => catId + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const newCategoryId = (title) => (slugId(title) || "cat") + "_" + Date.now().toString(36);

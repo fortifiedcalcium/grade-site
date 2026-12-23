@@ -16,6 +16,9 @@ import { fmt2, fmtNum, fmtDate } from "../lib/util.js";
 import { studentNo } from "../lib/keys.js";
 import { termOf } from "../lib/terms.js";
 import QuizPanel from "./QuizPanel.jsx";
+import RememberMe, { remember, remembered } from "../RememberMe.jsx";
+
+const WHO = "remember-student";
 
 const ERRORS = {
   nomatch: "We couldn't find a record with that student number and PIN. Check both and try again.",
@@ -178,7 +181,8 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
 
 export default function StudentPortal() {
   const api = useMemo(() => createStudentApi(getDb()), []);
-  const [id, setId] = useState("");
+  const [id, setId] = useState(() => remembered(WHO));
+  const [keep, setKeep] = useState(() => !!remembered(WHO));
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [what, setWhat] = useState("Please wait…");   // what the wait box says
@@ -215,7 +219,7 @@ export default function StudentPortal() {
   const submit = (e) => {
     e.preventDefault();
     if (!id.trim() || !pin.trim()) return setError("Enter your student number and PIN.");
-    run(() => api.login(id, pin), "Signing you in…");
+    run(async () => { const found = await api.login(id, pin); remember(WHO, keep, id.trim()); return found; }, "Signing you in…");
   };
 
   // a student in several sections: keep the list for the switcher, and refresh this section's entry in it
@@ -224,6 +228,7 @@ export default function StudentPortal() {
   const logout = () => {
     setData(null);
     setPin("");
+    if (!keep) setId("");
     setError("");
   };
 
@@ -270,6 +275,7 @@ export default function StudentPortal() {
           <Icon name="key" /> PIN
           <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" autoComplete="current-password" placeholder="6-character PIN" />
         </label>
+        <RememberMe on={keep} onChange={setKeep}>Saves your student number on this device, not your PIN. Leave it off on a shared computer.</RememberMe>
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted small">Your grades are private. Do not share your PIN.<br />What the portal keeps about you: <a href="/privacy" target="_blank" rel="noopener">Privacy Notice<span className="sr-only"> (opens in a new tab)</span></a></p>

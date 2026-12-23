@@ -8,6 +8,7 @@
 --   student_photos  a student's own profile picture (optional)          (that student by key; instructors, for their own students)
 --   enrollments   one student in one section: PIN, secret key, scores, acknowledgment   (instructors, own sections)
 --   quizzes, quiz_attempts, meta, admins
+--   retention_log   which sections were deleted automatically, one year after their semester (no student data)
 -- A database set up with the older layout (roster + records) is converted in place by the migration block below; the old
 -- tables are kept as roster_old and records_old, and sections.data as sections.legacy_data, so nothing is lost.
 --
@@ -762,6 +763,113 @@ grant execute on function
   public.delete_students(jsonb), public.reset_pin(text, text, text, text), public.delete_section(text),
   public.set_student_emails(jsonb), public.mark_emailed(jsonb), public.taken_login_ids(jsonb)
   to authenticated;
+
+-- ---------------------------------------------------------------- automatic deletion, one year after the semester
+-- BEGIN RETENTION (this part can be run on its own; it is safe to run again)
+-- Every night the database deletes each section whose semester ended more than a year ago, with its enrollments (PINs, scores), quizzes,
+-- answers and, when they are in no other section, its students (name, number, email, picture). THIS CANNOT BE UNDONE.
+-- Safeguards: a section whose semester name is not understood is never deleted; one that was changed in the last 30 days waits until it has
+-- been left alone for 30 days (so an import filed under a wrong, old semester is not deleted that night); an instructor can keep a section longer.
+alter table public.sections add column if not exists keep_until date;
+
+-- What was deleted and when. No student data. "owner" is only used to show an instructor their own lines.
+create table if not exists public.retention_log (
+  id       bigint generated always as identity primary key,
+  section  text not null,
+  term     text not null,
+  students int not null,
+  owner    uuid,
+  deleted  timestamptz not null default now()
+);
+alter table public.retention_log enable row level security;
+revoke all on public.retention_log from anon, authenticated;
+
+-- The last day of a semester, from its name: "2026-2027 1st Semester" ends January 31, 2027, the 2nd July 31 and Summer August 31.
+-- An empty name counts as the first semester the portal was used (LEGACY_TERM in src/lib/terms.js). Null when the name is something else.
+create or replace function public.semester_end(p_term text) returns date
+  language plpgsql immutable as $$
+declare m text[]; y int;
+begin
+  m := regexp_match(coalesce(nullif(btrim(p_term), ''), '2026-2027 1st Semester'), '^(20[0-9]{2})-(20[0-9]{2}) +(1st|2nd|Summer)( +Semester)?$', 'i');
+  if m is null or m[2]::int <> m[1]::int + 1 then return null; end if;
+  y := m[2]::int;
+  return case lower(m[3]) when '1st' then make_date(y, 1, 31) when '2nd' then make_date(y, 7, 31) else make_date(y, 8, 31) end;
+end $$;
+
+-- The day a section is deleted, or null for never.
+create or replace function public.section_delete_on(p_id text) returns date
+  language sql stable security definer set search_path = public as $$
+  select case when public.semester_end(s.term) is not null then greatest(
+      (public.semester_end(s.term) + interval '1 year')::date,
+      s.keep_until,
+      (greatest(s.updated, (select max(e.updated) from public.enrollments e where e.sec = s.id)) + interval '30 days')::date) end
+    from public.sections s where s.id = p_id
+$$;
+
+-- Run by the nightly job only; nobody can call it from the app. Returns how many sections were deleted.
+create or replace function public.delete_expired_sections() returns int
+  language plpgsql security definer set search_path = public as $$
+declare r record; v_nos text[]; n int := 0;
+begin
+  for r in select id, name, term, owner from public.sections where public.section_delete_on(id) <= current_date order by id for update loop
+    select coalesce(array_agg(student_no), '{}') into v_nos from public.enrollments where sec = r.id;
+    if to_regclass('public.roster_old') is not null then   -- the copies kept by the one-time migration hold PINs and scores too
+      if to_regclass('public.records_old') is not null then
+        execute 'delete from public.records_old where key in (select key from public.roster_old where sec = $1)' using r.id;
+      end if;
+      execute 'delete from public.roster_old where sec = $1' using r.id;
+    end if;
+    delete from public.sections where id = r.id;
+    delete from public.students st where st.student_no = any (v_nos)
+      and not exists (select 1 from public.enrollments e where e.student_no = st.student_no);
+    insert into public.retention_log (section, term, students, owner) values (r.name, r.term, cardinality(v_nos), r.owner);
+    n := n + 1;
+  end loop;
+  if n > 0 then
+    delete from public.subjects s where not exists (select 1 from public.sections x where x.subject_code = s.code);
+  end if;
+  return n;
+end $$;
+
+-- For Settings: is the nightly job on, when is each of the caller's sections deleted, and what was deleted before.
+create or replace function public.retention_status() returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+declare v_on boolean := false;
+begin
+  perform public.require_admin();
+  if to_regclass('cron.job') is not null then
+    execute 'select exists (select 1 from cron.job where jobname = ''delete-expired-sections'' and active)' into v_on;
+  end if;
+  return jsonb_build_object('on', v_on,
+    'sections', (select coalesce(jsonb_object_agg(s.id, public.section_delete_on(s.id)), '{}'::jsonb) from public.sections s where public.can_manage_section(s.id)),
+    'log', (select coalesce(jsonb_agg(jsonb_build_object('section', l.section, 'term', l.term, 'students', l.students, 'deleted', (extract(epoch from l.deleted) * 1000)::bigint) order by l.id desc), '[]'::jsonb)
+              from (select * from public.retention_log where owner = auth.uid() or public.is_super() order by id desc limit 20) l));
+end $$;
+
+-- Keeps a section 90 days longer, for example while a grade question or an INC is still open. Returns the new date.
+create or replace function public.keep_section_longer(p_id text) returns date
+  language plpgsql security definer set search_path = public as $$
+begin
+  perform public.require_admin();
+  if not public.can_manage_section(p_id) then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.sections set keep_until = greatest(public.section_delete_on(p_id), current_date) + 90 where id = p_id;
+  return public.section_delete_on(p_id);
+end $$;
+
+revoke execute on function public.semester_end(text), public.section_delete_on(text), public.delete_expired_sections(), public.retention_status(), public.keep_section_longer(text) from public, anon, authenticated;
+grant execute on function public.retention_status(), public.keep_section_longer(text) to authenticated;
+
+-- The nightly job, at 18:17 UTC (2:17 in the morning in the Philippines). Settings says so when it could not be turned on.
+-- To turn automatic deletion off:  select cron.unschedule('delete-expired-sections');
+do $cron$
+begin
+  create extension if not exists pg_cron;
+  perform cron.schedule('delete-expired-sections', '17 18 * * *', 'select public.delete_expired_sections()');
+exception when others then
+  raise notice 'automatic deletion is NOT on: % (turn on pg_cron under Database > Extensions, then run this part again)', sqlerrm;
+end
+$cron$;
+-- END RETENTION
 
 -- ---------------------------------------------------------------- live updates for the instructor screens
 do $$
