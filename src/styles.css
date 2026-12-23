@@ -245,6 +245,7 @@ details.card[open] > summary { margin-bottom: 10px; padding-bottom: 12px; border
 .ack .btn { width: 100%; }
 .ack p { margin: 8px 0 0; }
 .ack p.ok { margin: 0; }
+.ack > * + .share-open { margin-top: 20px; }
 @media (min-width: 820px) {
   .overview:not(.plain) { grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 40px; align-items: start; }
   .overview .badge { grid-column: 1; grid-row: 1; }

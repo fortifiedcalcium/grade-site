@@ -108,22 +108,18 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
             </section>
           )}
 
-          {view && !view.grade.pending && onAcknowledge && (
+          {/* one block for both: on wide screens the layout has a single place under the grade */}
+          {view && !view.grade.pending && (onAcknowledge || view.grade.remarks === "Passed") && (
             <section className="ack">
-              {record.ack ? (
+              {onAcknowledge && (record.ack ? (
                 <p className="ok" role="status"><Icon name="check" /> You acknowledged your grade on {fmtDate(record.ack)}.</p>
               ) : (
                 <>
                   <button type="button" className="btn cta" onClick={acknowledge} disabled={busy}><Icon name="check" size={22} /> I acknowledge my grade</button>
                   <p className="muted small">Press the button once you have reviewed your grade and agree with it. Your instructor will see that it is ready for posting.</p>
                 </>
-              )}
-            </section>
-          )}
-
-          {view && !view.grade.pending && view.grade.remarks === "Passed" && (
-            <section className="ack">
-              <button type="button" className="btn" onClick={() => setSharing(true)}><Icon name="share" /> Share my grade</button>
+              ))}
+              {view.grade.remarks === "Passed" && <button type="button" className="btn share-open" onClick={() => setSharing(true)}><Icon name="share" /> Share my grade</button>}
             </section>
           )}
           {sharing && view && <ShareGrade record={record} section={section} grade={view.grade} photo={photo} onClose={() => setSharing(false)} />}

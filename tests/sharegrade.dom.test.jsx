@@ -49,6 +49,11 @@ describe("Share my grade", () => {
     render(<GradeView data={{ record: { ...record(9), s: {} }, section: held, meta: {} }} onRefresh={() => {}} onLogout={() => {}} />);
     expect(screen.queryByRole("button", { name: "Share my grade" })).toBeNull();
   });
+  it("is in the same block as the acknowledge button, below it (two blocks would cover each other on wide screens)", () => {
+    mount(9, { onAcknowledge: () => {} });
+    expect(document.querySelectorAll(".ack")).toHaveLength(1);
+    expect([...document.querySelectorAll(".ack button")].map((b) => b.textContent.trim())).toEqual(["I acknowledge my grade", "Share my grade"]);
+  });
   it("draws nothing until asked, then lets the student pick the design, and their picture only when they tick it", async () => {
     mount();
     expect(drawStory).not.toHaveBeenCalled();
