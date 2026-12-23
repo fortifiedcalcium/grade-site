@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
 import Icon3D from "../Icon3D.jsx";
+import Siklab, { Empty } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { Badge, Seal } from "../Shape.jsx";
 import ProfilePicture from "./ProfilePicture.jsx";
@@ -74,11 +75,11 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
           )}
 
           {!view ? (
-            <section className="card"><p>Your section's grading details are not available yet.</p></section>
+            <Empty>Your section's grading details are not available yet.</Empty>
           ) : (
             <section className="points">
               <h2>Points earned</h2>
-              <ul className="point-grid">
+              <ul className="tiles">
                 {view.grade.cats.map((c) => (
                   <li className="point" key={c.id}>
                     <span>{c.title}</span>
@@ -122,33 +123,35 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
       )}
 
       {tab === "scores" && (!view ? (
-        <section className="card"><p>Your section's grading details are not available yet.</p></section>
+        <Empty>Your section's grading details are not available yet.</Empty>
       ) : (
-        view.scheme.categories.map((c) => (
-          <section className="card flush" key={c.id}>
-            <div className="scroll">
-              <table className="grid">
-                <thead><tr><th>{c.title} ({fmtNum(c.weight)}%)</th><th className="num">Score</th><th className="num">Max</th></tr></thead>
-                <tbody>
-                  {(c.items || []).map((i) => {
-                    const v = record.s && record.s[i.k];
-                    return (
-                      <tr key={i.k}>
-                        <td>{i.label}</td>
-                        <td className="num">{hasValue(v) ? (isNum(v) ? fmtNum(v) : v) : <span className="muted">–</span>}</td>
-                        <td className="num">{fmtNum(i.max)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        ))
+        <div className="score-list">
+          {view.scheme.categories.map((c) => (
+            <section className="card flush" key={c.id}>
+              <div className="scroll">
+                <table className="grid">
+                  <thead><tr><th>{c.title} ({fmtNum(c.weight)}%)</th><th className="num">Score</th><th className="num">Max</th></tr></thead>
+                  <tbody>
+                    {(c.items || []).map((i) => {
+                      const v = record.s && record.s[i.k];
+                      return (
+                        <tr key={i.k}>
+                          <td>{i.label}</td>
+                          <td className="num">{hasValue(v) ? (isNum(v) ? fmtNum(v) : v) : <span className="muted">–</span>}</td>
+                          <td className="num">{fmtNum(i.max)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+        </div>
       ))}
 
       {tab === "scale" && (!view ? (
-        <section className="card"><p>Your section's grading details are not available yet.</p></section>
+        <Empty>Your section's grading details are not available yet.</Empty>
       ) : (
         <section className="card flush">
           {view.scheme.scaleNote && <p className="muted small" style={{ padding: "10px 14px 0", margin: 0 }}>{view.scheme.scaleNote}</p>}
@@ -249,7 +252,7 @@ export default function StudentPortal() {
     <main className="shell narrow">
       <Busy show={busy} text={what} />
       <form className="card login" onSubmit={submit}>
-        <Seal className="large" />
+        <div className="login-mark"><Seal className="large" /><Siklab pose="wave" size={112} /></div>
         <h1>ALAB Student Portal</h1>
         <p className="muted intro">Enter your student number and the PIN your instructor gave you.</p>
         <label>

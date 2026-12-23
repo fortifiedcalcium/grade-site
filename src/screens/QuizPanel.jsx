@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
+import { Empty } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { ask, dismissDialogs, tell } from "../Dialog.jsx";
 import { answerLabel, fmtClock, presentQuestions } from "../lib/quiz.js";
@@ -351,7 +352,7 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
     tell({
       title: why === "time" ? "Time is up" : why === "warnings" ? "Your quiz was submitted automatically" : "Quiz submitted",
       text: (why === "time" ? "Your quiz was submitted with the answers you had.\n\n" : why === "warnings" ? "You reached the limit of " + session.maxViolations + " warning" + (session.maxViolations === 1 ? "" : "s") + ".\n\n" : "") + resultText(done),
-      tone: r.late || why === "warnings" ? "danger" : "ok",
+      ...(r.late || why === "warnings" ? { tone: "danger" } : { tone: "ok", siklab: Number(r.points) >= 0.75 * Number(r.total) ? "cheer" : "thumbs" }),   // no cheering at a low score
     });
     setReview(r.review ? { id: session && session.id, items: r.review } : null);
     setSession(null);
@@ -381,7 +382,7 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
       )}
       {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
       {list == null && !error && <p className="muted">Loading quizzes…</p>}
-      {list && list.length === 0 && <section className="card"><p>There are no quizzes for your section right now.</p></section>}
+      {list && list.length === 0 && <Empty>There are no quizzes for your section right now.</Empty>}
       {(list || []).map((q) => (
         <section className="card" key={q.id}>
           <h2>{q.title}</h2>

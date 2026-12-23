@@ -61,6 +61,12 @@ All colors are in `src/themes.css`. To add a theme, copy a light and a dark bloc
 run `npm run icons3d` to draw the theme's 3D icons (needs a Chromium browser on the computer; see `scripts/icons3d/render.mjs`).
 `npm test` then checks that no color or icon picture is missing and that the text stays readable.
 
+### Siklab, the mascot
+
+Siklab ("a sudden blaze") is the flame of ALAB. It waves on the sign-in pages, thinks on empty pages, worries when something did not work, and cheers
+(75% and up) or gives a thumbs-up after a quiz. It never appears while a quiz is being answered. Use it with `<Siklab pose="wave" />` from `src/Siklab.jsx`;
+the shape is in `scripts/icons3d/siklab.frag` and `npm run siklab` draws it again.
+
 ### Profile pictures
 
 Students can add their own picture by pressing the logo in their header; it then shows there instead of the logo. It is cropped to a

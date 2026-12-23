@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
 import Icon3D from "../../Icon3D.jsx";
+import Siklab from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
 import { Seal } from "../../Shape.jsx";
 import { getAuth, getDb } from "../../supabase.js";
@@ -54,7 +55,7 @@ function SignIn() {
     <main className="shell narrow">
       <Busy show={busy} text={register ? "Creating your account…" : "Signing you in…"} />
       <form className="card login" onSubmit={submit}>
-        <Seal className="large" />
+        <div className="login-mark"><Seal className="large" /><Siklab pose="wave" size={112} /></div>
         <h1>{register ? "Create instructor account" : "Instructor sign in"}</h1>
         <label><Icon name="mail" /> Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label><Icon name="key" /> Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? "new-password" : "current-password"} /></label>
@@ -224,6 +225,7 @@ export default function TeacherApp() {
     return (
       <main className="shell narrow">
         <div className="card">
+          <Siklab pose="worry" size={112} />
           <h1><Icon name="alert" size={22} /> Can't check access</h1>
           <p className="error" role="alert"><Icon name="alert" /> {checkError}</p>
           <p className="muted small">Check your internet connection, then try again.</p>

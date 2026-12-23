@@ -57,7 +57,7 @@ function SectionEditor({ db, id, section, roster, terms }) {
     <details className="card">
       <Busy show={!!w} text={w || ""} />
       <summary><strong>{s.name}</strong> {codeOf(section) && <span className="tag">{codeOf(section)}</span>} <span className="tag">{termOf(s)}</span></summary>
-      <div className="form-grid">
+      <div className="form-grid three">
         <label><Icon name="calendar" /> Semester<TermSelect value={s.term == null ? termOf(s) : s.term} known={terms} onChange={(v) => setS({ ...s, term: v })} /></label>
         <label><Icon name="book" /> Subject code<input value={s.subject.code || ""} onChange={(e) => setS({ ...s, subject: { ...s.subject, code: e.target.value } })} /></label>
         <label><Icon name="book" /> Subject description<input value={s.subject.desc || ""} onChange={(e) => setS({ ...s, subject: { ...s.subject, desc: e.target.value } })} /></label>

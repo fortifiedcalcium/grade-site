@@ -5,18 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { browser } from "./browser.mjs";
 import { PALETTES } from "../../src/lib/theme.js";
 import { ORDER, CELLS, COLUMNS } from "../../src/icons3d/order.js";
 
 const SIZE = 144;   // twice the largest size on screen
 const OUT = "src/icons3d";
-
-function browser() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const base = [path.join(os.homedir(), "Library/Caches/ms-playwright"), path.join(os.homedir(), ".cache/ms-playwright")].find((d) => fs.existsSync(d));
-  for (const f of base ? fs.readdirSync(base, { recursive: true }) : []) if (/(^|\/)(chrome-)?headless[-_]shell$/.test(f) && fs.statSync(path.join(base, f)).isFile()) return path.join(base, f);
-  throw new Error("No browser found. Set CHROME to the path of Chrome or Chromium.");
-}
 
 const css = fs.readFileSync("src/themes.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const vars = (selector) => {

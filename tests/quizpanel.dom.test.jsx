@@ -32,6 +32,27 @@ const begin = async () => {
   await listening();
 };
 
+describe("Siklab, the mascot", () => {
+  const mascot = () => { const el = document.querySelector(".siklab"); return el && el.dataset.pose; };
+  it.each([[4, "cheer"], [3, "cheer"], [2, "thumbs"], [0, "thumbs"]])("stays away during the quiz; a score of %i / 4 gets: %s", async (points, pose) => {
+    setup({ submit: vi.fn(async () => ({ points, total: 4, late: false })) });
+    await begin();
+    expect(mascot()).toBeNull();
+    fireEvent.click(screen.getByLabelText("4"));
+    fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
+    await screen.findByText(/you scored/i, { selector: ".dialog p" });
+    expect(mascot()).toBe(pose);
+  });
+  it("does not appear when the submit was late", async () => {
+    setup({ submit: vi.fn(async () => ({ points: 4, total: 4, late: true, graded: 1 })) });
+    await begin();
+    fireEvent.click(screen.getByLabelText("4"));
+    fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
+    await screen.findByText(/after the time limit/i, { selector: ".dialog p" });
+    expect(mascot()).toBeNull();
+  });
+});
+
 describe("student quiz anti-cheat", () => {
   it("lists what counts as cheating before the quiz starts, with the quiz's own warning limit", async () => {
     setup();

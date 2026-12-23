@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 img { max-width: 100%; }
-body { margin: 0; padding-top: 52px; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--body); }
+body { margin: 0; padding-top: 6px; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--body); }
 a { color: var(--primary); font-weight: 600; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
 h1 { font: 700 1.55rem/1.2 var(--display); letter-spacing: -.03em; margin: 0; text-wrap: balance; }
@@ -71,6 +71,7 @@ body:has(.quiz-run) .photo-cam { display: none; }
 /* form controls */
 label { display: block; font-size: .92rem; font-weight: 600; }
 label:not(.inline) > :is(input, select, textarea):not([type=checkbox]):not([type=radio]) { display: block; width: 100%; margin-top: 5px; }
+.form-grid select, .form-grid input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }   /* a dropdown is as tall as a text box */
 label.inline { display: inline-flex; align-items: center; gap: 7px; }
 input, select, textarea { font: inherit; font-size: 1rem; font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: var(--r-m); padding: 9px 14px; min-width: 0; }
 textarea { border-radius: var(--r-s); }
@@ -92,8 +93,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); width: 2
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 
 /* colour theme and light/dark, top right of every page */
-.look { position: absolute; top: 8px; right: 16px; z-index: 50; display: flex; gap: 6px; }
-.look-panel { position: absolute; top: calc(100% + 6px); right: 0; width: min(364px, calc(100vw - 28px)); max-height: calc(100vh - 70px); overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; background: var(--surface); border-radius: var(--r-m); box-shadow: var(--lift); }
+/* colours and light/dark: floating at the lower right, in reach while scrolling. The footer leaves room for it at the end of the page. */
+.look { position: fixed; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 4px; padding: 4px; border-radius: 27px; background: var(--surface); box-shadow: var(--lift); }
+.look > .btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; }
+/* during a quiz it goes back to the top of the page, so that nothing covers the questions or the Submit button */
+body:has(.quiz-run) { padding-top: 60px; } body:has(.quiz-run) .look { position: absolute; top: 6px; bottom: auto; box-shadow: none; background: none; }
+body:has(.quiz-run) .look-panel { bottom: auto; top: calc(100% + 6px); }
+.look-panel { position: absolute; bottom: calc(100% + 8px); right: 0; width: min(364px, calc(100vw - 28px)); max-height: calc(100vh - 160px); overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; background: var(--surface); border-radius: var(--r-m); box-shadow: var(--lift); }
 .look-choice { font: inherit; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 10px; border: 0; border-radius: var(--r-s); background: none; color: var(--ink); cursor: pointer; text-align: left; }
 .look-choice:hover { background: var(--bg); }
 .look-choice[aria-pressed=true] { background: var(--t1); }
@@ -109,13 +115,19 @@ input[type=checkbox], input[type=radio] { accent-color: var(--primary); width: 2
 .tabs button:last-child { border-top-right-radius: 25px; border-bottom-right-radius: 25px; }
 .tabs button:hover { background: color-mix(in srgb, var(--t1) 88%, var(--ink)); }
 .tabs button.on { background: var(--primary); color: var(--on-primary); border-radius: 25px; }
+/* above phone size: equal tabs across the whole page, in line with the header (the instructor's become a column at 1100px) */
+@media (min-width: 640.1px) {
+  .tabs.dock { flex-wrap: nowrap; }
+  .tabs.dock button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+}
+@media (min-width: 640.1px) and (max-width: 1099.9px) { .tabs.rail.dock button { padding: 8px 10px; } .tab-more { display: none; } }
 /* instructor tabs: a column on the left when there is room */
 @media (min-width: 1100px) {
   .with-rail { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 16px; }
   .with-rail > .topbar, .with-rail > .tab-body { grid-column: 2; }
   .with-rail > .tab-body { min-width: 0; }
   .tabs.rail { grid-column: 1; grid-row: 1 / 3; align-self: start; position: sticky; top: 16px; flex-direction: column; flex-wrap: nowrap; gap: 12px; margin: 0; }
-  .tabs.rail button, .tabs.rail button:hover, .tabs.rail button.on { display: grid; justify-items: center; gap: 4px; padding: 0; background: none; color: var(--ink); border-radius: 22px; font-size: .92rem; text-align: center; }
+  .tabs.rail button, .tabs.rail button:hover, .tabs.rail button.on { flex: none; display: grid; justify-items: center; gap: 4px; padding: 0; background: none; color: var(--ink); border-radius: 22px; font-size: .92rem; text-align: center; }
   .tabs.rail .tab-icon { display: grid; place-items: center; width: 64px; height: 46px; border-radius: 23px; transition: background-color .15s; }
   .tabs.rail button:hover .tab-icon { background: var(--t1); }
   .tabs.rail button.on { font-weight: 700; }
@@ -148,8 +160,13 @@ p:is(.ok, .bad) { padding: 9px 16px; border-radius: 18px 18px 18px 6px; }
 .tag { display: inline-block; background: var(--t3); color: var(--ink); border-radius: var(--r-s); padding: 2px 10px; margin-left: 6px; font-size: .85rem; font-weight: 600; vertical-align: middle; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px 18px; margin: 0; }
 .facts dt { font-size: .9rem; color: var(--muted); } .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; margin: 14px 0; align-items: end; }
+.form-grid { display: grid; gap: 14px; margin: 14px 0; align-items: end; }   /* full rows here too: one, two or four across; "three" is for forms of six fields or three and a note */
+.form-grid > * { min-width: 0; }
+@media (min-width: 560px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid > label.inline { grid-column: 1 / -1; } }
+@media (min-width: 1000px) { .form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .span2 { grid-column: 1 / -1; }
+@media (min-width: 560px) and (max-width: 999.9px) { .form-grid.three > .span2 { grid-column: auto; } }
+@media (min-width: 1000px) { .form-grid:not(.three) > .span2 { grid-column: span 2; } }
 .chip { display: inline-flex; gap: 4px; margin: 3px 8px 3px 0; }
 .chip input { padding: 5px 10px; border-radius: var(--r-s); } .chip .lbl { width: 130px; } .short { width: 78px; }
 pre.code { background: var(--ink); color: var(--bg); padding: 14px; border-radius: var(--r-s); overflow-x: auto; }
@@ -168,7 +185,21 @@ details.card[open] > summary { margin-bottom: 10px; padding-bottom: 12px; border
 .badge-value { font: 700 17cqw/1.2 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 .badge-word { font: 700 10cqw/1.35 var(--display); letter-spacing: -.04em; }
 .badge-note { font-size: max(.88rem, 5.1cqw); line-height: 1.3; }
-.point-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 47%), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* Coloured boxes in full rows, whatever their number: never one box alone beside a gap. Two in a row on narrow places (an odd last
+   one takes the whole row); on wide ones up to four, with 5 as 3 + 2, 6 as 3 + 3, 7 as 4 + 3, 9 as 4 + 3 + 2... The element around it must be a container. */
+.points, .lead-side { container-type: inline-size; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tiles > * { grid-column: span 6; min-width: 0; overflow-wrap: anywhere; }
+.tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@container (min-width: 600px) {
+  .tiles > :nth-child(n) { grid-column: span 3; }
+  .tiles:has(> :first-child:nth-last-child(4n+3)) > :nth-last-child(-n+3) { grid-column: span 4; }
+  .tiles:has(> :first-child:nth-last-child(4n+2)) > :nth-last-child(-n+6) { grid-column: span 4; }
+  .tiles:has(> :first-child:nth-last-child(4n+1)) > :nth-last-child(-n+5) { grid-column: span 4; }
+  .tiles:has(> :first-child:nth-last-child(4n+1)) > :nth-last-child(-n+2) { grid-column: span 6; }
+  .tiles:has(> :first-child:nth-last-child(2)) > :nth-last-child(-n+2) { grid-column: span 6; }
+  .tiles:has(> :first-child:nth-last-child(1)) > :nth-last-child(1) { grid-column: 1 / -1; }
+}
 .point { display: grid; align-content: start; padding: 12px 18px 13px; background: var(--t1); border-radius: var(--r-l) var(--r-l) var(--r-cut) var(--r-l); }
 .point:nth-child(4n+2) { background: var(--t2); border-radius: var(--r-cut) var(--r-l) var(--r-l) var(--r-l); }
 .point:nth-child(4n+3) { background: var(--t4); border-radius: var(--r-l) var(--r-cut) var(--r-l) var(--r-l); }
@@ -190,9 +221,9 @@ details.card[open] > summary { margin-bottom: 10px; padding-bottom: 12px; border
 /* class totals and quiz totals: the badge with the main number, tiles and tools beside it */
 .lead { display: grid; gap: 14px 28px; margin: 0 0 16px; }
 .lead > .badge { width: 210px; }
-.lead > * > :last-child, .lead > .stat-grid { margin-bottom: 0; }
+.lead > .lead-side > :last-child { margin-bottom: 0; }
 @media (min-width: 760px) { .lead { grid-template-columns: 210px minmax(0, 1fr); align-items: center; } }
-.kpis, .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 46%), 1fr)); gap: 10px; margin: 0 0 16px; }
+.kpis { margin-bottom: 16px; }
 .kpi { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 14px 22px 16px; border-radius: 32px; background: var(--t2); border-bottom-right-radius: 10px; }
 .kpi dt { font-weight: 500; line-height: 1.3; }
 .kpi dd { margin: 0; font: 700 1.9rem/1.25 var(--display); letter-spacing: -.045em; }
@@ -208,6 +239,7 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .card:not(.flush) > table.grid thead th:last-child { border-radius: 0 var(--r-s) var(--r-s) 0; }
 .grid tbody:last-child tr:last-child > *, .grid tfoot tr:last-child > * { border-bottom: 0; }
 .grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.score-list .num { width: 5.5rem; }   /* the scores line up from one table to the next */
 .grid tbody tr:hover > td { background: var(--bg); }
 .grid tbody tr.hl > td { background: var(--t4); font-weight: 700; }
 .grid tfoot th { border-top: 2px solid var(--t1); }
@@ -338,6 +370,15 @@ body { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; }
 .busy-slow { margin: 0; color: var(--muted); }
 .spinner { width: 64px; color: var(--primary); }
 
+/* Siklab, the mascot (src/Siklab.jsx) */
+.siklab { display: inline-block; flex: none; background: url("./siklab/siklab.webp") 0 0 / 500% 100% no-repeat; }
+body::after { content: ""; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); background: url("./siklab/siklab.webp"); }   /* fetched early, so it can still appear when the connection fails */
+.login-mark { position: relative; width: 148px; margin: 0 auto; }
+.login-mark > .siklab { position: absolute; left: 100%; bottom: -14px; margin-left: -34px; transform-origin: 48% 92%; }
+.empty { display: flex; align-items: center; gap: 8px 18px; } .empty > .siklab { margin: -6px 0 -6px -8px; }
+.empty-text > :last-child { margin-bottom: 0; } .empty-text > :first-child { margin-top: 0; }
+.dialog-mark.with-siklab { width: 124px; height: 116px; } .dialog-mark.with-siklab > .shape { inset: 8px 12px; } .dialog-mark > .siklab { position: relative; }
+
 /* movement: only the decoration moves, never the text or numbers in it. Transforms only, so phones can do it cheaply.
    Nothing here appears while a quiz is being answered, and all of it stops for people who ask their device for less motion. */
 .alive > svg { animation: turn 80s linear infinite; }
@@ -348,6 +389,8 @@ body { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; }
 .backdrop > .shape:not(.alive) > svg { animation: turn 110s linear infinite; }
 .backdrop > .shape.alive > svg { animation-duration: 140s; }
 body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !important; }   /* nothing moves while a quiz is being answered */
+.login-mark > .siklab { animation: sway 3.6s ease-in-out infinite alternate; }
+.dialog-mark > .siklab { animation: pop .5s cubic-bezier(.34, 1.6, .64, 1) backwards; }
 .badge { animation: pop .6s cubic-bezier(.34, 1.5, .64, 1) backwards; }
 .badge-clover > svg { animation: quarter 7s cubic-bezier(.5, -.5, .3, 1.5) 1s infinite; }   /* a quarter turn lands on the same outline */
 .badge-clover { transition: scale .4s cubic-bezier(.34, 1.8, .64, 1); }
@@ -362,6 +405,7 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
 @keyframes drift { from { transform: translate(-14px, 18px); } to { transform: translate(22px, -26px); } }
 @keyframes quarter { 0%, 70% { transform: rotate(0); } 100% { transform: rotate(90deg); } }
 @keyframes pop { from { transform: scale(.82); } }   /* no fade: a grade must be readable from the first frame */
+@keyframes sway { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
 @keyframes nudge { from { transform: scale(.6) rotate(-14deg); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -382,7 +426,9 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
   :root { --l1: 122px; --l2: 100px; }
   .shell { padding: 10px 14px; }
   .shell.narrow { padding-top: 2vh; }
-  .look { right: 14px; } .look-choice { gap: 6px; padding: 0 8px; } .look-swatch span { width: 20px; height: 20px; }
+  .look { right: 12px; } body:has(.with-dock):not(:has(.quiz-run)) .look { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }   /* above the tabs */
+  .look > .btn { width: 44px; min-height: 44px; padding: 0; } .look-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .look-choice { gap: 6px; padding: 0 8px; } .look-swatch span { width: 20px; height: 20px; }
   h1 { font-size: 1.15rem; }
   h2 { font-size: 1rem; }
   .card { padding: 16px; border-radius: 24px; }
@@ -407,7 +453,6 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
   .tab-more { display: none; }
   .badge { width: min(88%, 300px); }
   .kpi { padding: 12px 18px 14px; } .kpi dd { font-size: 1.5rem; }
-  .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
   /* 16px stops iPhones zooming the page when a field is tapped */
   input, select { font-size: 16px; }
   .toolbar { gap: 8px; }
@@ -458,8 +503,9 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
   .grid.pins td[data-label="Email"]::before { top: 14px; }
   .grid.pins td.right { padding-top: 8px; }
 }
-/* while typing on a phone the keyboard takes half the screen: the tabs step aside */
+/* while typing on a phone the keyboard takes half the screen: the tabs and the colour buttons step aside */
 @media (max-width: 640px) and (pointer: coarse) {
+  body:has(:is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea):focus) .look { display: none; }
   .with-rail:has(.tab-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea):focus) > .tabs.dock { display: none; }
 }
 
@@ -481,6 +527,24 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
 
 /* large desktops: keep tables from stretching edge to edge */
 @media (min-width: 1500px) { .shell.wide:not(.mid) { max-width: 1640px; } }
+/* big monitors: the student page grows in two steps, and its summary with it; the colour buttons stay beside the content instead of
+   in the far corner (214px = their width and a gap) */
+@media (min-width: 1600px) {
+  .shell.mid { max-width: 1240px; }
+  .score-list { columns: 2; column-gap: 16px; } .score-list > .card { break-inside: avoid; }
+  .overview:not(.plain) { grid-template-columns: 400px minmax(0, 1fr); column-gap: 48px; }
+  .overview .badge { width: min(100%, 380px); }
+  .overview .point { padding: 18px 22px; } .overview .point-value { font-size: 1.6rem; }
+  body:has(.shell.wide) .look { right: max(16px, calc(50vw - 820px - 214px)); }
+  body:has(.shell.mid) .look { right: max(16px, calc(50vw - 620px - 214px)); }
+}
+@media (min-width: 2200px) {
+  .shell.mid { max-width: 1440px; } .overview .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview:not(.plain) { grid-template-columns: 460px minmax(0, 1fr); column-gap: 60px; }
+  .overview .badge { width: min(100%, 440px); }
+  .overview .point { padding: 24px 28px; } .overview .point-value { font-size: 1.9rem; }
+  body:has(.shell.mid) .look { right: calc(50vw - 720px - 214px); }
+}
 
 /* On phones the floating quiz panel can be hidden so it stops covering the questions; a small button with the time brings it
    back. "Phone" includes a phone on its side (short screen). Wider screens always show the panel. */
@@ -494,6 +558,11 @@ body:has(.quiz-run) :is(.backdrop, .seal) * { animation-play-state: paused !impo
     border: 0; border-radius: 24px; box-shadow: var(--lift); cursor: pointer; }
   .quiz-pill.warn { background: var(--danger); color: var(--on-danger); }
   .quiz-pill-show { text-decoration: underline; text-underline-offset: 3px; }
+}
+/* very small phones: the logo sits above the floating colour buttons, not beside them */
+@media (max-width: 380px) {
+  .footer { padding-bottom: 76px; }
+  .with-dock:not(:has(.quiz-run)) ~ .footer { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 }
 /* while a quiz runs the tabs go back to the top: under the thumb, a stray tap would close the quiz */
 @media (max-width: 640px) {

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { Empty } from "../../Siklab.jsx";
 import Busy from "../../Busy.jsx";
 import { Badge } from "../../Shape.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
@@ -93,10 +94,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
 
   if (!secIds.length) {
     return (
-      <div className="card">
-        <p>No sections yet. Import your class record, or add a section under Settings.</p>
-        <button className="btn primary" onClick={goImport}><Icon name="import" /> Go to Import</button>
-      </div>
+      <Empty more={<button className="btn primary" onClick={goImport}><Icon name="import" /> Go to Import</button>}>No sections yet. Import your class record, or add a section under Settings.</Empty>
     );
   }
 
@@ -171,7 +169,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
       <div className="lead">
       <Badge label="Class average" value={totals.average == null ? "—" : fmt2(totals.average)}>{everyone.length} student{everyone.length === 1 ? "" : "s"}</Badge>
       <div className="lead-side">
-      <dl className="kpis" aria-label={"Class summary of " + sec.name}>
+      <dl className="tiles kpis" aria-label={"Class summary of " + sec.name}>
         <div className="kpi"><dt>passed</dt><dd>{totals.passed}</dd></div>
         <div className="kpi"><dt>failed</dt><dd>{totals.failed}</dd></div>
         <div className="kpi"><dt>waiting for a final exam score</dt><dd>{totals.pending}</dd></div>

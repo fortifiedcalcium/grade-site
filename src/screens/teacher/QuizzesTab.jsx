@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import QuizDashboard from "./QuizDashboard.jsx";
@@ -285,14 +286,14 @@ export default function QuizzesTab({ db, sections, quizzes, attempts, records })
         <button type="button" className={view === "dashboard" ? "on" : ""} aria-pressed={view === "dashboard"} onClick={() => setView("dashboard")}><Icon name="summary" /> Dashboard</button>
         <button type="button" className={view === "manage" ? "on" : ""} aria-pressed={view === "manage"} onClick={() => setView("manage")}><Icon name="quiz" /> Manage quizzes ({list.length})</button>
       </div>
-      {Object.keys(sections).length === 0 && <p className="muted">No sections yet. Add one in Settings first.</p>}
+      {Object.keys(sections).length === 0 && <Empty>No sections yet. Add one in Settings first.</Empty>}
       {view === "dashboard" && secId && <QuizDashboard key={secId} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}
       {/* kept on the page while hidden, so switching views never throws away unsaved edits */}
       <div hidden={view !== "manage"}>
         {draft && draft.quiz.sec === secId && (
           <QuizEditor key={draft.id} db={db} id={draft.id} initial={draft.quiz} section={sections[secId]} roster={{}} records={records} attempts={[]} isNew onDone={() => setDraft(null)} />
         )}
-        {secId && list.length === 0 && !draft && <p className="muted">No quizzes in this section yet. Press "New quiz" to build one.</p>}
+        {secId && list.length === 0 && !draft && <Empty>No quizzes in this section yet. Press "New quiz" to build one.</Empty>}
         {list.map(([id, q]) => (
           <QuizEditor key={id} db={db} id={id} initial={q} section={sections[secId]} roster={{}} records={records} attempts={attemptsOf(id)} onDone={() => {}} />
         ))}

@@ -11,6 +11,7 @@
     "test": "vitest run --config vitest.config.js",
     "check-workbook": "node scripts/check-workbook.mjs",
     "icons3d": "node scripts/icons3d/render.mjs",
+    "siklab": "node scripts/icons3d/siklab.mjs",
     "deploy": "npm run build && firebase deploy --only hosting",
     "migrate-data": "node scripts/firebase-to-sql.mjs"
   },

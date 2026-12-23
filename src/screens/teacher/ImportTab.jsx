@@ -87,7 +87,7 @@ export default function ImportTab({ db, meta, sections, roster, takenIds }) {
               <ul>{parsed.mismatches.map((m, i) => <li key={i} className="small">{m.id} ({m.section}): file {m.sheet}, app {m.app}</li>)}</ul>
             </details>
           )}
-          <div className="form-grid">
+          <div className="form-grid three">
             <label><Icon name="tag" /> Page title<input value={details.title} onChange={(e) => setDetails({ ...details, title: e.target.value })} /></label>
             <label><Icon name="calendar" /> Semester of these sections<TermSelect value={term} known={knownTerms} onChange={setTerm} /></label>
             <label><Icon name="calendar" /> Term shown to students<TermSelect value={details.term} blank="None" known={knownTerms} onChange={(v) => setDetails({ ...details, term: v })} /></label>

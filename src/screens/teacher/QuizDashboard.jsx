@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { Empty } from "../../Siklab.jsx";
 import Icon3D from "../../Icon3D.jsx";
 import { Badge } from "../../Shape.jsx";
 import { buildDashboard } from "../../lib/quizDashboard.js";
@@ -44,17 +45,19 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
   const t = d.totals;
   const open = (id, title) => <button type="button" className="linklike" onClick={() => onOpenQuiz(id)}>{title || "Untitled quiz"}</button>;
 
-  if (!quizzes.length) return <section className="card"><p><Icon name="quiz" size={20} /> No quizzes in this section yet. Press "New quiz" to build one; its results will show up here.</p></section>;
+  if (!quizzes.length) return <Empty>No quizzes in this section yet. Press "New quiz" to build one; its results will show up here.</Empty>;
 
   return (
     <div aria-label="Quiz dashboard" role="region">
       <div className="lead">
       <Badge label="Average score" value={pct(t.average)}>{t.average == null ? "no on-time submissions yet" : "on-time submissions"}</Badge>
-      <div className="stat-grid">
+      <div className="lead-side">
+      <div className="tiles">
         <Tile icon="quiz" label="Published quizzes" value={t.published} note={t.drafts ? t.drafts + " draft" + (t.drafts === 1 ? "" : "s") : "no drafts"} />
         <Tile icon="done" label="Completion" value={pct(t.completion)} note={t.expected ? t.submitted + " of " + t.expected + " submissions" : "nothing to submit yet"} />
         <Tile icon="play" label="Taking a quiz now" value={t.inProgress} note={t.students + " student" + (t.students === 1 ? "" : "s") + " in this section"} />
         <Tile icon="flag" label="To review" value={t.toReview} note="warnings, late or unsubmitted" />
+      </div>
       </div>
       </div>
 

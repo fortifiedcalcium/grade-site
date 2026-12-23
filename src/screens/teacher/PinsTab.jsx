@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
 import { addStudent, removeStudent, removeStudents, resetPin, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
@@ -118,7 +119,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
     setMsg("Downloaded pin-mail-merge.csv with " + list.length + " students from all sections. Add their emails, then follow mailmerge/README.md to send the PINs from Gmail.");
   };
 
-  if (!secIds.length) return <div className="card"><p>No sections yet. Import your class record or add a section under Settings first.</p></div>;
+  if (!secIds.length) return <Empty>No sections yet. Import your class record or add a section under Settings first.</Empty>;
 
   return (
     <>

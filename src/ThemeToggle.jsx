@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon.jsx";
 import { applyPalette, applyTheme, getPalette, getTheme, PALETTES, savePalette, saveTheme } from "./lib/theme.js";
 
-/* Colour theme and light/dark, chosen per person and remembered on this device. */
+/* Colour theme and light/dark, chosen per person and remembered on this device. Floats at the lower right, so it is in reach while scrolling. */
 export default function ThemeToggle() {
   const [theme, setTheme] = useState(getTheme);
   const [palette, setPalette] = useState(getPalette);
@@ -32,10 +32,10 @@ export default function ThemeToggle() {
   return (
     <div className="look noprint" ref={box}>
       <button type="button" ref={opener} className="btn small" aria-expanded={open} aria-controls="color-themes" onClick={() => setOpen(!open)}>
-        <Icon name="palette" /> Colors
+        <Icon name="palette" size={18} /> <span className="look-label">Colors</span>
       </button>
       <button type="button" className="btn small" onClick={toggle} aria-pressed={dark} aria-label="Dark theme">
-        <Icon name={dark ? "sun" : "moon"} /> {dark ? "Light" : "Dark"}
+        <Icon name={dark ? "sun" : "moon"} size={18} /> <span className="look-label">{dark ? "Light" : "Dark"}</span>
       </button>
       {open && (
         <div className="look-panel" id="color-themes" role="group" aria-label="Color theme">

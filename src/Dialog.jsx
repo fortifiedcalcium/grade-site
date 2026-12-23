@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Icon3D from "./Icon3D.jsx";
 import Shape from "./Shape.jsx";
+import Siklab from "./Siklab.jsx";
 
 /* The site's own message box, used instead of the browser's confirm() and alert().
      if (!(await ask({ title: "Delete Ana?", text: "This cannot be undone.", confirm: "Delete", tone: "danger", icon: "trash" }))) return;
      tell({ title: "New PIN", code: "ABC123", tone: "ok" });
    title, text (blank lines and line breaks are kept), points (a bulleted list), code (large, to read out or copy), icon,
-   image (a picture to look at), other (a third button; the answer is then "other"),
+   siklab (the mascot in this pose instead of an icon; not while a quiz is being answered), image (a picture to look at), other (a third button; the answer is then "other"),
    tone: "danger" | "ok", confirm/cancel (button labels), slot (a new message replaces an open one with the same slot).
    <Dialogs /> in App.jsx draws them. Without it the answer is "no", so nothing is ever deleted unasked. */
 let host = null;
@@ -15,7 +16,7 @@ const open = (d) => new Promise((resolve) => { if (host) host.add({ ...d, id: ++
 export const ask = (d) => open({ confirm: "OK", cancel: "Cancel", ...d });
 export const tell = (d) => open({ confirm: "OK", ...d, cancel: null });
 /* A request the person made did not go through. */
-export const tellFailed = (title, e) => tell({ title, text: (e && e.message) || "Something went wrong. Please try again.", tone: "danger" });
+export const tellFailed = (title, e) => tell({ title, text: (e && e.message) || "Something went wrong. Please try again.", tone: "danger", siklab: "worry" });
 /* Closes whatever is open, answering "no" (a quiz whose time ran out while it was asking something). */
 export const dismissDialogs = () => { if (host) host.clear(); };
 
@@ -43,7 +44,7 @@ function Dialog({ d, done }) {
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } }}
       onPointerDown={(e) => { if (d.cancel && e.target === e.currentTarget) done(false); }}>
       <div className="dialog-box">
-        {d.image ? <img className="dialog-image" src={d.image} alt="" /> : <div className="dialog-mark"><Shape /><Icon3D name={d.icon || (danger ? "alert" : d.tone === "ok" ? "done" : "info")} size={62} /></div>}
+        {d.image ? <img className="dialog-image" src={d.image} alt="" /> : <div className={"dialog-mark" + (d.siklab ? " with-siklab" : "")}><Shape />{d.siklab ? <Siklab pose={d.siklab} size={124} /> : <Icon3D name={d.icon || (danger ? "alert" : d.tone === "ok" ? "done" : "info")} size={62} />}</div>}
         <h2 id={id + "t"}>{d.title}</h2>
         <div id={id + "b"} className="dialog-body" tabIndex={d.points || d.text ? 0 : undefined}>
           {d.text && <p>{d.text}</p>}
