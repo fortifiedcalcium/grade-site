@@ -1,5 +1,14 @@
 # ALAB Student Portal (React + Supabase)
 
+<p>
+  <a href="pubmat/1-overview.png"><img src="pubmat/1-overview.png" width="49%" alt="Overview: new and current features of the student portal"></a>
+  <a href="pubmat/2-whats-new.png"><img src="pubmat/2-whats-new.png" width="49%" alt="What's new: profile pictures, ten color themes and clearer messages"></a>
+  <a href="pubmat/3-still-here.png"><img src="pubmat/3-still-here.png" width="49%" alt="Still here: final grade, every score, grade scale and online quizzes"></a>
+  <a href="pubmat/4-for-instructors.png"><img src="pubmat/4-for-instructors.png" width="49%" alt="For instructors: grades, class record import, quizzes, students and PINs"></a>
+</p>
+
+<sub>The screens show made-up students and grades.</sub>
+
 * `/` – students sign in with **student number + PIN** and see their grades (same frame as the instructor page: header, tabs, cards and tables).
 * `/teacher` – you sign in with email + password, edit scores in a spreadsheet-style grid, import the Excel class record, add and delete students and sections, see/reset PINs, and edit weights and maximum scores.
 
