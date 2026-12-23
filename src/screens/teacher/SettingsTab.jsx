@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Icon from "../../Icon.jsx";
+import { ask, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import { termOf, termsOf, LEGACY_TERM } from "../../lib/terms.js";
 import TermSelect from "../../lib/TermSelect.jsx";
@@ -20,37 +21,37 @@ function SectionEditor({ db, id, section, roster, terms }) {
     const n = (c.items || []).length + 1;
     setCat(ci, { items: [...(c.items || []), { k: newItemKey(c.id), label: c.title + " " + n, max: 100 }] });
   };
-  const removeItem = (ci, ii) => {
+  const removeItem = async (ci, ii) => {
     const it = s.scheme.categories[ci].items[ii];
-    if (window.confirm('Remove "' + it.label + '"? Its scores will no longer count.')) setCat(ci, { items: s.scheme.categories[ci].items.filter((_, i) => i !== ii) });
+    if (await ask({ title: 'Remove "' + it.label + '"?', text: "Its scores will no longer count.", confirm: "Remove", tone: "danger", icon: "trash" })) setCat(ci, { items: s.scheme.categories[ci].items.filter((_, i) => i !== ii) });
   };
   const addCategory = () => {
     const title = "New category";
     const id = newCategoryId(title);
     setS({ ...s, scheme: { ...s.scheme, categories: [...s.scheme.categories, { id, title, weight: 0, items: [{ k: newItemKey(id), label: "Item 1", max: 100 }] }] } });
   };
-  const removeCategory = (ci) => {
+  const removeCategory = async (ci) => {
     const c = s.scheme.categories[ci];
-    if (!window.confirm('Remove the category "' + c.title + '" and all of its items?')) return;
+    if (!(await ask({ title: 'Remove the category "' + c.title + '"?', text: "All of its items are removed too.", confirm: "Remove", tone: "danger", icon: "trash" }))) return;
     setS({ ...s, scheme: { ...s.scheme, categories: s.scheme.categories.filter((_, i) => i !== ci), finalCategory: s.scheme.finalCategory === c.id ? null : s.scheme.finalCategory, holdFinal: s.scheme.finalCategory === c.id ? false : s.scheme.holdFinal } });
   };
   const students = Object.values(roster || {}).filter((r) => r.sec === id).length;
   const [deleted, setDeleted] = useState(false);
   const removeSection = async () => {
-    const ok = window.confirm('Delete the section "' + s.name + '"' + (students ? " and its " + students + " student" + (students === 1 ? "" : "s") + ", with all scores" : "") + "? This cannot be undone.");
+    const ok = await ask({ title: 'Delete the section "' + s.name + '"?', text: (students ? "Its " + students + " student" + (students === 1 ? "" : "s") + " and all of their scores are deleted too. " : "") + "This cannot be undone.", confirm: "Delete section", tone: "danger", icon: "trash" });
     if (!ok) return;
-    try { await working("Deleting the section…", () => deleteSection(db, id)); setDeleted(true); } catch (e) { setMsg("Not deleted: " + e.message); }
+    try { await working("Deleting the section…", () => deleteSection(db, id)); setDeleted(true); } catch (e) { setMsg("Not deleted: " + e.message); tellFailed("Section not deleted", e); }
   };
   const clearScores = async () => {
     if (!students) return setMsg("This section has no students.");
-    if (!window.confirm('Clear ALL scores for the ' + students + ' student' + (students === 1 ? "" : "s") + ' in "' + s.name + '"? Students and PINs stay. This cannot be undone.')) return;
-    try { await working("Clearing the scores…", () => clearSectionScores(db, id, roster)); setMsg("Cleared the scores of " + students + " student" + (students === 1 ? "" : "s") + "."); } catch (e) { setMsg("Not cleared: " + e.message); }
+    if (!(await ask({ title: 'Clear ALL scores in "' + s.name + '"?', text: "The scores of " + students + " student" + (students === 1 ? "" : "s") + " are deleted. Students and PINs stay. This cannot be undone.", confirm: "Clear scores", tone: "danger", icon: "trash" }))) return;
+    try { await working("Clearing the scores…", () => clearSectionScores(db, id, roster)); setMsg("Cleared the scores of " + students + " student" + (students === 1 ? "" : "s") + "."); } catch (e) { setMsg("Not cleared: " + e.message); tellFailed("Scores not cleared", e); }
   };
   if (deleted) return null;
   const total = s.scheme.categories.reduce((a, c) => a + (Number(c.weight) || 0), 0);
   const save = async () => {
     setMsg("");
-    try { await working("Saving the section…", () => saveSection(db, id, s)); setMsg("Saved."); } catch (e) { setMsg("Not saved: " + e.message); }
+    try { await working("Saving the section…", () => saveSection(db, id, s)); setMsg("Saved."); } catch (e) { setMsg("Not saved: " + e.message); tellFailed("Section not saved", e); }
   };
   return (
     <details className="card">
@@ -135,16 +136,16 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
     try {
       await working("Saving…", async () => { for (const [sid, x] of untagged) await saveSection(db, sid, { ...x, term: LEGACY_TERM }); });
       setTagMsg("Saved " + LEGACY_TERM + " on " + untagged.length + " section" + (untagged.length === 1 ? "" : "s") + ".");
-    } catch (err) { setTagMsg("Not saved: " + err.message); }
+    } catch (err) { setTagMsg("Not saved: " + err.message); tellFailed("Semester not saved", err); }
   };
   const save = async (e) => {
     e.preventDefault();
-    try { await working("Saving the settings…", () => saveMeta(db, m)); setMsg("Saved."); } catch (err) { setMsg("Not saved: " + err.message); }
+    try { await working("Saving the settings…", () => saveMeta(db, m)); setMsg("Saved."); } catch (err) { setMsg("Not saved: " + err.message); tellFailed("Settings not saved", err); }
   };
   const createSection = async (e) => {
     e.preventDefault();
     setSecMsg("");
-    try { await working("Adding the section…", () => addSection(db, sections, newName, newTerm, takenIds)); setNewName(""); pickShown(newTerm.trim()); setSecMsg("Section added. Open it below to set its grading scheme."); } catch (err) { setSecMsg(err.message); }
+    try { await working("Adding the section…", () => addSection(db, sections, newName, newTerm, takenIds)); setNewName(""); pickShown(newTerm.trim()); setSecMsg("Section added. Open it below to set its grading scheme."); } catch (err) { setSecMsg(err.message); tellFailed("Section not added", err); }
   };
   return (
     <>

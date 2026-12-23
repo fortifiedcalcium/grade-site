@@ -1,3 +1,6 @@
+import "@fontsource-variable/onest";
+import "@fontsource-variable/unbounded";
+import "../src/themes.css";
 import "../src/styles.css";
 import logo from "../src/logo.js";
 

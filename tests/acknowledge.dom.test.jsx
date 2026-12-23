@@ -22,7 +22,8 @@ describe("student acknowledgment", () => {
     expect(screen.getByRole("status").textContent).toMatch(/you acknowledged your grade/i);
   });
   it("hides the button while the final grade is pending", () => {
-    render(<GradeView data={data({ s: {} })} onAcknowledge={() => {}} onRefresh={() => {}} onLogout={() => {}} />);
+    const held = { ...section, scheme: { ...section.scheme, holdFinal: true, finalCategory: "q" } };   // pending only applies to sections that wait for the final exam
+    render(<GradeView data={{ ...data({ s: {} }), section: held }} onAcknowledge={() => {}} onRefresh={() => {}} onLogout={() => {}} />);
     expect(screen.queryByRole("button", { name: /i acknowledge my grade/i })).toBeNull();
   });
 });

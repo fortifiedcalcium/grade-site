@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import Icon from "../../Icon.jsx";
 import Busy from "../../Busy.jsx";
+import { Badge } from "../../Shape.jsx";
+import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import { computeGrade, inRecordOrder, isNum } from "../../lib/grading.js";
 import { studentNo } from "../../lib/keys.js";
 import { SectionPicker, useSectionPicker } from "../../lib/sectionPicker.jsx";
@@ -33,6 +35,8 @@ function ScoreCell({ value, max, onCommit }) {
       setState("");
     } catch (e) {
       setState("error");
+      // not while another score is being typed: the box would take the keyboard and save half a number
+      if (!document.activeElement || !document.activeElement.matches("input.cell")) tell({ title: "Score not saved", text: "The score you typed is still in the box, outlined in red. " + ((e && e.message) || "Check your connection") + "\n\nClick the box, then press Enter to try again.", tone: "danger", slot: "score" });
     }
   };
   return (
@@ -68,16 +72,21 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   const sec = useMemo(() => inRecordOrder(sections[picker.activeId]) || null, [sections, picker.activeId]);   // columns in class record order
   const activeId = picker.activeId;
 
-  const graded = useMemo(() => {
+  const everyone = useMemo(() => {
     if (!sec) return [];
     return Object.entries(roster)
       .filter(([, r]) => r.sec === activeId)
-      .filter(([id, r]) => !q || (id + " " + r.name).toLowerCase().includes(q.toLowerCase()))
       .map(([id, r]) => {
         const s = (records[r.key] && records[r.key].s) || {};
         return { id, name: r.name, key: r.key, s, ack: records[r.key] && records[r.key].ack, g: computeGrade(sec.scheme, s) };
       });
-  }, [roster, records, activeId, q, sec]);
+  }, [roster, records, activeId, sec]);
+  const graded = useMemo(() => everyone.filter((r) => !q || (r.id + " " + r.name).toLowerCase().includes(q.toLowerCase())), [everyone, q]);
+  const totals = useMemo(() => {   // the whole section, whatever is searched or filtered
+    const done = everyone.filter((r) => !r.g.pending);
+    const passed = done.filter((r) => r.g.remarks === "Passed").length;
+    return { average: done.length ? done.reduce((a, r) => a + r.g.total, 0) / done.length : null, passed, failed: done.length - passed, pending: everyone.length - done.length };
+  }, [everyone]);
   const rows = useMemo(() => filterAndSort(graded, status, sort), [graded, status, sort]);
 
   const sel = useSelection(rows.map((r) => r.id));
@@ -94,7 +103,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   const guard = async (fn) => {
     setBusy(true);
     setMsg("");
-    try { await fn(); } catch (e) { setMsg(e.message || "Something went wrong."); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setMsg(e.message || "Something went wrong."); tellFailed("That did not work", e); } finally { setBusy(false); }
   };
   const add = (e) => {
     e.preventDefault();
@@ -102,21 +111,22 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin + " (also under Students & PINs)");
+      tell({ title: "Student added", text: "Student number " + r.no + ". Give this PIN to the student privately (it is also under Students & PINs):", code: r.pin, tone: "ok" });
     });
   };
-  const removeSelected = () => {
+  const removeSelected = async () => {
     const list = rows.filter((r) => sel.has(r.id)).map((r) => ({ id: r.id, key: r.key }));
     if (!list.length) return;
-    if (!window.confirm("Delete " + list.length + " selected student" + (list.length === 1 ? "" : "s") + " and all of their scores? This cannot be undone.")) return;
+    if (!(await ask({ title: "Delete " + list.length + " selected student" + (list.length === 1 ? "" : "s") + "?", text: "All of their scores are deleted too. This cannot be undone.", confirm: "Delete", tone: "danger", icon: "trash" }))) return;
     guard(async () => { await removeStudents(db, list); sel.clear(); setMsg("Deleted " + list.length + " student" + (list.length === 1 ? "" : "s") + "."); });
   };
-  const clearScores = () => {
+  const clearScores = async () => {
     const n = Object.values(roster).filter((r) => r.sec === activeId).length;
     if (!n) return setMsg("This section has no students.");
-    if (!window.confirm('Clear ALL scores for the ' + n + ' student' + (n === 1 ? "" : "s") + ' in "' + sec.name + '"? Students and PINs stay. This cannot be undone.')) return;
+    if (!(await ask({ title: 'Clear ALL scores in "' + sec.name + '"?', text: "The scores of " + n + " student" + (n === 1 ? "" : "s") + " are deleted. Students and PINs stay. This cannot be undone.", confirm: "Clear scores", tone: "danger", icon: "trash" }))) return;
     guard(async () => { await clearSectionScores(db, activeId, roster); setMsg("Cleared the scores of " + n + " student" + (n === 1 ? "" : "s") + "."); });
   };
-  const remove = (r) => window.confirm("Delete " + r.name + " and all of their scores?") && guard(() => removeStudent(db, r.id, r.key));
+  const remove = async (r) => { if (await ask({ title: "Delete " + r.name + "?", text: "All of their scores are deleted too. This cannot be undone.", confirm: "Delete", tone: "danger", icon: "trash" })) guard(() => removeStudent(db, r.id, r.key)); };
 
   const allCats = sec.scheme.categories;
   const cats = allCats.filter((c) => !hiddenCats.includes(c.id));
@@ -149,6 +159,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
     } catch (e) {
       console.error("Export failed:", e);
       setMsg("Could not export: " + (e.message || "unknown error"));
+      tellFailed("Could not export", e);
     } finally {
       setExporting(false);
     }
@@ -157,6 +168,14 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
   return (
     <>
       <Busy show={busy} text="Saving your changes…" />
+      <div className="lead">
+      <Badge label="Class average" value={totals.average == null ? "—" : fmt2(totals.average)}>{everyone.length} student{everyone.length === 1 ? "" : "s"}</Badge>
+      <div className="lead-side">
+      <dl className="kpis" aria-label={"Class summary of " + sec.name}>
+        <div className="kpi"><dt>passed</dt><dd>{totals.passed}</dd></div>
+        <div className="kpi"><dt>failed</dt><dd>{totals.failed}</dd></div>
+        <div className="kpi"><dt>waiting for a final exam score</dt><dd>{totals.pending}</dd></div>
+      </dl>
       <div className="row toolbar">
         <SectionPicker picker={picker} sections={sections} />
         <input className="search" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -174,6 +193,8 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
             <button className="btn ghost" onClick={sel.clear}><Icon name="close" /> Clear selection</button>
           </>
         )}
+      </div>
+      </div>
       </div>
       <div className="row toolbar filters">
         <label className="inline"><Icon name="info" /> Status
@@ -240,7 +261,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                       <>
                         <td className="num"><strong>{g.pending ? "—" : fmt2(g.total)}</strong></td>
                         <td className="num">{g.pending ? "—" : g.equiv.toFixed(2)}</td>
-                        <td className={g.pending ? "muted" : g.remarks === "Passed" ? "ok" : "bad"}>{g.pending ? "Pending" : g.remarks}</td>
+                        <td><span className={g.pending ? "wait" : g.remarks === "Passed" ? "ok" : "bad"}>{g.pending ? "Pending" : g.remarks}</span></td>
                       </>
                     )}
                     <td>

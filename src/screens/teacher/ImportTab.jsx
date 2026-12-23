@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Icon from "../../Icon.jsx";
+import { tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
 import { sheetsFromWorkbook, parseClassRecord } from "../../lib/importer.js";
 import { importData } from "../../lib/db.js";
@@ -40,6 +41,7 @@ export default function ImportTab({ db, meta, sections, roster, takenIds }) {
       setParsed(null);
     } catch (err) {
       setError("Import failed: " + (err.message || "unknown error"));
+      tellFailed("Import failed", err);
     } finally {
       setBusy(false);
     }

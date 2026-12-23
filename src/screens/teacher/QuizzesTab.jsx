@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import QuizDashboard from "./QuizDashboard.jsx";
 import { SectionPicker, useSectionPicker } from "../../lib/sectionPicker.jsx";
@@ -105,8 +106,8 @@ function Results({ db, quiz, quizId, students, attempts }) {
   const byKey = Object.fromEntries(attempts.map((a) => [a.key, a]));
   const rows = students.map(([key, r]) => ({ key, r, a: byKey[key] }));
   const reset = async (key, name) => {
-    if (!window.confirm("Let " + name + " take this quiz again? Their attempt" + (quiz.itemKey ? " and the score it recorded" : "") + " will be removed.")) return;
-    try { await working("Allowing a retake…", () => resetQuizAttempt(db, quizId, key)); setMsg(name + " can retake the quiz."); } catch (e) { setMsg("Not reset: " + e.message); }
+    if (!(await ask({ title: "Let " + name + " take this quiz again?", text: "Their attempt" + (quiz.itemKey ? " and the score it recorded" : "") + " will be removed. This cannot be undone.", confirm: "Allow retake", tone: "danger", icon: "refresh" }))) return;
+    try { await working("Allowing a retake…", () => resetQuizAttempt(db, quizId, key)); setMsg(name + " can retake the quiz."); } catch (e) { setMsg("Not reset: " + e.message); tellFailed("Retake not allowed yet", e); }
   };
   const flagged = attempts.filter((a) => a.violations > 0).length;
   return (
@@ -194,17 +195,17 @@ function QuizEditor({ db, id, initial, section, roster, records, attempts, isNew
   const save = async (publish) => {
     const next = { ...quiz, published: publish == null ? quiz.published : publish };
     const problems = quizProblems(next);
-    if (problems.length) return setMsg(problems.join(" "));
+    if (problems.length) { setMsg(problems.join(" ")); tell({ title: "Fix this before saving", points: [...new Set(problems)], tone: "danger" }); return; }
     try {
       await working("Saving the quiz…", () => saveQuiz(db, id, next));
       setQuiz(next);
       setMsg(next.published ? "Saved. Students can see this quiz." : "Saved as a draft. Students cannot see it yet.");
       if (isNew) onDone();
-    } catch (e) { setMsg(/show_answers/.test(e.message || "") ? "Not saved: the database needs the latest supabase/schema.sql (run it in the Supabase SQL Editor), or turn off \"Let students review their answers\"." : "Not saved: " + e.message); }
+    } catch (e) { const why = /show_answers/.test(e.message || "") ? "The database needs the latest supabase/schema.sql (run it in the Supabase SQL Editor), or turn off \"Let students review their answers\"." : e.message; setMsg("Not saved: " + why); tellFailed("Quiz not saved", { message: why }); }
   };
   const remove = async () => {
-    if (!window.confirm('Delete the quiz "' + (quiz.title || "untitled") + '"' + (taken ? " and the " + taken + " attempt" + (taken === 1 ? "" : "s") + " recorded for it" : "") + "? Scores already in the grades stay. This cannot be undone.")) return;
-    try { await working("Deleting the quiz…", () => deleteQuiz(db, id)); onDone(); } catch (e) { setMsg("Not deleted: " + e.message); }
+    if (!(await ask({ title: 'Delete the quiz "' + (quiz.title || "untitled") + '"?', text: (taken ? "The " + taken + " attempt" + (taken === 1 ? "" : "s") + " recorded for it " + (taken === 1 ? "is" : "are") + " deleted too. " : "") + "Scores already in the grades stay. This cannot be undone.", confirm: "Delete quiz", tone: "danger", icon: "trash" }))) return;
+    try { await working("Deleting the quiz…", () => deleteQuiz(db, id)); onDone(); } catch (e) { setMsg("Not deleted: " + e.message); tellFailed("Quiz not deleted", e); }
   };
   return (
     <details className="card" id={"quiz-" + id} open={isNew || undefined}>

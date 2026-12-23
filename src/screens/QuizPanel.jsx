@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import Busy from "../Busy.jsx";
+import { ask, dismissDialogs, tell } from "../Dialog.jsx";
 import { answerLabel, fmtClock, presentQuestions } from "../lib/quiz.js";
 import { fmtNum } from "../lib/util.js";
 import { draftName, readDraft, removeDraft, restoreDraft, writeDraft } from "../lib/quizDraft.js";
@@ -11,6 +12,14 @@ const ERR = {
   P0002: "This quiz is not available.",
 };
 const errText = (e) => ERR[e && e.code] || ERR[e && e.message] || "Something went wrong. Please try again.";
+
+/* The outcome of a submitted quiz in one sentence. */
+const resultText = (r) => {
+  const score = fmtNum(Number(r.points)) + " / " + fmtNum(Number(r.total));
+  if (!r.late) return (r.title ? r.title + ": " : "") + "you scored " + score + ".";
+  if (r.graded > 0) return "Your submit arrived after the time limit, so only the " + r.graded + " answer" + (r.graded === 1 ? "" : "s") + " saved in time " + (r.graded === 1 ? "was" : "were") + " graded: " + score + ".";
+  return "Your submit arrived after the time limit" + (r.graded === 0 ? " and no answers were saved in time" : "") + ", so this attempt scored 0.";
+};
 
 /* The anti-cheat rules in plain words. Keep these in step with what QuizRun really records (report() below): a rule listed
    here that the page cannot notice, or the other way round, would mislead students. */
@@ -59,6 +68,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   const saveTimer = useRef(null);
   const saving = useRef(false);
   const [violations, setViolations] = useState(session.violations || 0);
+  const count = useRef(session.violations || 0);
   const [left, setLeft] = useState(session.remainingMs);
   const [notice, setNotice] = useState("");
   const [barOpen, setBarOpen] = useState(true);   // phones only: the floating panel can be hidden (see styles.css)
@@ -125,20 +135,23 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     };
   }, [sync, saveSoon]);
 
-  const submit = useCallback(async () => {
+  /* why: "button", "warnings" (the limit was reached) or "time" (retried every half second until it gets through) */
+  const submit = useCallback(async (why) => {
     if (sent.current) return;
     sent.current = true;
+    dismissDialogs();   // a question or warning still open no longer matters
     setBusy(true);
     setError("");
     clearTimeout(saveTimer.current);
     try {
       const result = await api.submit(id, answersRef.current);
       removeDraft(draft);
-      onFinished(result);
+      onFinished(result, why);
     } catch (e) {
       sent.current = false;
       setError(errText(e));
       setBusy(false);
+      if (why !== "time") tell({ title: "Your quiz is not submitted yet", text: errText(e) + " Then press Submit quiz.", tone: "danger", slot: "quiz" });
       saveSoon(2000);
     }
   }, [api, id, onFinished, draft, saveSoon]);
@@ -149,7 +162,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     const tick = () => {
       const r = deadline.current - Date.now();
       setLeft(Math.max(0, r));
-      if (r <= 0) submit();
+      if (r <= 0) submit("time");
     };
     tick();
     const t = setInterval(tick, 500);
@@ -161,14 +174,20 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     const now = Date.now();
     if (now - lastEvent.current < 1500) return;   // blur and visibilitychange fire together: count one
     lastEvent.current = now;
-    setViolations((v) => v + 1);
+    count.current += 1;
+    const n = count.current;
+    setViolations(n);
     setNotice(message);
     setBarOpen(true);   // a new warning must be seen, even if the panel was hidden
     api.event(id, type);
-  }, [api, id, lockdown]);
+    if (n < maxViolations) {   // at the limit the quiz is submitted, and that message says why
+      const more = maxViolations - n;
+      tell({ title: "Warning " + n + " of " + maxViolations, text: message + "\n\n" + more + " more warning" + (more === 1 ? "" : "s") + " and your quiz is submitted automatically.", confirm: "Continue quiz", tone: "danger", slot: "quiz" });
+    }
+  }, [api, id, lockdown, maxViolations]);
 
   useEffect(() => {
-    if (lockdown && violations >= maxViolations) submit();
+    if (lockdown && violations >= maxViolations) submit("warnings");
   }, [lockdown, violations, maxViolations, submit]);
 
   useEffect(() => {
@@ -213,9 +232,9 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   useEffect(() => { if (unsafe) setBarOpen(true); }, [unsafe]);
 
   const unanswered = questions.filter((q) => answers[q.id] === undefined).length;
-  const clickSubmit = () => {
-    if (unanswered && !window.confirm(unanswered + " question" + (unanswered === 1 ? " is" : "s are") + " unanswered. Submit anyway? You cannot change your answers afterwards.")) return;
-    submit();
+  const clickSubmit = async () => {
+    if (unanswered && !(await ask({ title: unanswered + " question" + (unanswered === 1 ? " is" : "s are") + " unanswered", text: "Submit anyway? You cannot change your answers afterwards.", confirm: "Submit anyway", cancel: "Go back", tone: "danger" }))) return;
+    submit("button");
   };
 
   return (
@@ -269,7 +288,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
       ))}
       {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
       <Busy show={busy} text="Submitting your quiz… Please do not close this page." />
-      <p><button type="button" className="btn primary" onClick={clickSubmit} disabled={busy}><Icon name="check" /> {busy ? "Submitting…" : "Submit quiz"}</button></p>
+      <p><button type="button" className="btn cta" onClick={clickSubmit} disabled={busy}><Icon name="check" /> {busy ? "Submitting…" : "Submit quiz"}</button></p>
     </div>
   );
 }
@@ -318,16 +337,22 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
       q.timeLimit ? "If your submit arrives late, only answers saved online in time (\"Answers saved\") are graded." : "",
       q.lockdown ? "Leaving this page (another tab or app, home screen, screen lock), copying or pasting is recorded. After " + q.maxViolations + " warnings the quiz is submitted automatically. See \"What counts as cheating\" for the full list." : "",
       "You can submit only once.",
-    ].filter(Boolean).join("\n\n");
-    if (!window.confirm((q.started ? 'Resume "' : 'Start "') + q.title + '"?\n\n' + rules)) return;
+    ].filter(Boolean);
+    if (!(await ask({ title: (q.started ? 'Resume "' : 'Start "') + q.title + '"?', points: rules, confirm: q.started ? "Resume quiz" : "Start quiz", cancel: "Not now", icon: "quiz" }))) return;
     setBusyText(q.started ? "Resuming your quiz…" : "Starting your quiz…");
     setBusy(true);
     setError("");
-    try { setSession(await quizApi.start(q.id)); } catch (e) { setError(errText(e)); load(); } finally { setBusy(false); }
+    try { setSession(await quizApi.start(q.id)); } catch (e) { setError(errText(e)); tell({ title: "The quiz did not open", text: errText(e), tone: "danger" }); load(); } finally { setBusy(false); }
   };
 
-  const finished = useCallback((r) => {
-    setResult({ ...r, title: session && session.title });
+  const finished = useCallback((r, why) => {
+    const done = { ...r, title: session && session.title };
+    setResult(done);
+    tell({
+      title: why === "time" ? "Time is up" : why === "warnings" ? "Your quiz was submitted automatically" : "Quiz submitted",
+      text: (why === "time" ? "Your quiz was submitted with the answers you had.\n\n" : why === "warnings" ? "You reached the limit of " + session.maxViolations + " warning" + (session.maxViolations === 1 ? "" : "s") + ".\n\n" : "") + resultText(done),
+      tone: r.late || why === "warnings" ? "danger" : "ok",
+    });
     setReview(r.review ? { id: session && session.id, items: r.review } : null);
     setSession(null);
     load();
@@ -350,11 +375,7 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
       {result && (
         <section className="card" role="status">
           <h2><Icon name="check" size={20} /> Quiz submitted</h2>
-          {result.late
-            ? result.graded > 0
-              ? <p className="bad">Your submit arrived after the time limit, so only the {result.graded} answer{result.graded === 1 ? "" : "s"} saved in time {result.graded === 1 ? "was" : "were"} graded: {fmtNum(Number(result.points))} / {fmtNum(Number(result.total))}.</p>
-              : <p className="bad">Your submit arrived after the time limit{result.graded === 0 ? " and no answers were saved in time" : ""}, so this attempt scored 0.</p>
-            : <p className="ok">{result.title ? result.title + ": " : ""}you scored {fmtNum(Number(result.points))} / {fmtNum(Number(result.total))}.</p>}
+          <p className={result.late ? "bad" : "ok"}>{resultText(result)}</p>
           <p className="muted small">The score is now in your grades.</p>
         </section>
       )}

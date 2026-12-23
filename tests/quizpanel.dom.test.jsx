@@ -3,16 +3,18 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 import QuizPanel from "../src/screens/QuizPanel.jsx";
+import { Dialogs } from "../src/Dialog.jsx";
+import { answer } from "./helpers/dialog.js";
 
 const LIST = [{ id: "qz", title: "Quiz 1", count: 1, total: 1, timeLimit: null, lockdown: true, maxViolations: 2, started: null, submitted: null }];
 const SESSION = { id: "qz", title: "Quiz 1", remainingMs: null, violations: 0, lockdown: true, maxViolations: 2, shuffle: false,
   questions: [{ id: "a1", type: "mc", text: "2+2?", points: 1, choices: ["3", "4"] }] };
 
-beforeEach(() => { cleanup(); window.confirm = vi.fn(() => true); });
+beforeEach(() => { cleanup(); });
 
 const setup = (over = {}) => {
   const quizApi = { list: vi.fn(async () => LIST), start: vi.fn(async () => SESSION), submit: vi.fn(async () => ({ points: 1, total: 1, late: false })), event: vi.fn(async () => 1), ...over };
-  render(<QuizPanel quizApi={quizApi} quizKey="k1" onSubmitted={() => {}} />);
+  render(<><QuizPanel quizApi={quizApi} quizKey="k1" onSubmitted={() => {}} /><Dialogs /></>);
   return quizApi;
 };
 /* The page attaches its anti-cheat listeners in an effect, which runs a moment AFTER the question appears. On a busy machine a
@@ -25,6 +27,7 @@ const listening = () => waitFor(() => {
 });
 const begin = async () => {
   fireEvent.click(await screen.findByRole("button", { name: /start quiz/i }));
+  expect(await answer("Start quiz")).toMatch(/you can submit only once/i);
   await screen.findByText("2+2?");
   await listening();
 };
@@ -67,6 +70,9 @@ describe("student quiz anti-cheat", () => {
     expect(api.event).toHaveBeenCalledWith("qz", "left-page");
     expect(document.querySelector(".quiz-run").classList.contains("bar-closed")).toBe(false);
     expect(screen.getByRole("alert").textContent).toMatch(/you left the quiz page/i);
+    expect(await answer("Continue quiz")).toMatch(/Warning 1 of 3.*2 more warnings/s);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(api.event).toHaveBeenCalledTimes(1);   // the box itself is not "leaving the page"
   });
   it("shows no rules for a quiz with lockdown off, since nothing is recorded", async () => {
     setup({ list: vi.fn(async () => [{ ...LIST[0], lockdown: false }]) });
@@ -79,7 +85,8 @@ describe("student quiz anti-cheat", () => {
     fireEvent.click(screen.getByLabelText("4"));
     fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
     await waitFor(() => expect(api.submit).toHaveBeenCalledWith("qz", { a1: 1 }));
-    expect(await screen.findByText(/you scored 1 \/ 1/i)).toBeTruthy();
+    expect(await answer("OK")).toMatch(/Quiz submitted.*you scored 1 \/ 1/i);
+    expect(screen.getByRole("status").textContent).toMatch(/you scored 1 \/ 1/i);   // still on the page after closing the box
   });
   it("logs leaving the page, blocks paste, and auto-submits at the warning limit", async () => {
     const api = setup();
@@ -93,5 +100,26 @@ describe("student quiz anti-cheat", () => {
     act(() => { window.dispatchEvent(new Event("blur")); });
     expect(api.event).toHaveBeenCalledWith("qz", "left-page");
     await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));   // 2 warnings = the limit
+    await screen.findByText(/submitted automatically$/i);
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);   // the first warning is gone
+    expect(await answer("OK")).toMatch(/limit of 2 warnings/i);
+  });
+  it("asks before submitting with unanswered questions, and going back submits nothing", async () => {
+    const api = setup();
+    await begin();
+    fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
+    expect(await answer("Go back")).toMatch(/1 question is unanswered/i);
+    expect(api.submit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
+    await answer("Submit anyway");
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
+  });
+  it("submits when time runs out even while a question box is open, and says why", async () => {
+    const api = setup({ start: vi.fn(async () => ({ ...SESSION, remainingMs: 900 })) });
+    await begin();
+    fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));   // opens "1 question is unanswered"
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await screen.findByText("Time is up");
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
   });
 });

@@ -1,7 +1,8 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
-import { addStudent, removeStudent, removeStudents, resetPin, saveEmails, markEmailed } from "../../lib/db.js";
+import { addStudent, removeStudent, removeStudents, resetPin, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
 import { useSelection } from "../../lib/useSelection.js";
 import { csvCell, downloadText } from "../../lib/util.js";
 import { buildMailMergeRows, mailMergeCsv } from "../../lib/mailmerge.js";
@@ -21,6 +22,13 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
   const fileRef = useRef(null);
   const [form, setForm] = useState({ id: "", name: "" });
   const activeId = picker.activeId;
+  const [photos, setPhotos] = useState({});   // student number -> picture, for the section on screen
+  useEffect(() => {
+    let alive = true;
+    setPhotos({});
+    if (activeId) sectionPhotos(db, activeId).then((p) => { if (alive) setPhotos(p); });
+    return () => { alive = false; };
+  }, [db, activeId]);
 
   const rows = useMemo(
     () =>
@@ -32,17 +40,34 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
   );
 
   const sel = useSelection(rows.map(([id]) => id));
-  const removeSelected = () => {
+  const removeSelected = async () => {
     const list = rows.filter(([id]) => sel.has(id)).map(([id, r]) => ({ id, key: r.key }));
     if (!list.length) return;
-    if (!window.confirm("Delete " + list.length + " selected student" + (list.length === 1 ? "" : "s") + " and all of their scores? This cannot be undone.")) return;
+    if (!(await ask({ title: "Delete " + list.length + " selected student" + (list.length === 1 ? "" : "s") + "?", text: "All of their scores are deleted too. This cannot be undone.", confirm: "Delete", tone: "danger", icon: "trash" }))) return;
     guard(async () => { await removeStudents(db, list); sel.clear(); setMsg("Deleted " + list.length + " student" + (list.length === 1 ? "" : "s") + "."); });
   };
 
   const guard = async (fn) => {
     setBusy(true);
     setMsg("");
-    try { await fn(); } catch (e) { setMsg(e.message || "Something went wrong."); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setMsg(e.message || "Something went wrong."); tellFailed("That did not work", e); } finally { setBusy(false); }
+  };
+
+  const newPin = async (id, r) => {
+    if (!(await ask({ title: "Make a new PIN for " + r.name + "?", text: "The old PIN will stop working.", confirm: "Make new PIN", icon: "key" }))) return;
+    guard(async () => {
+      const p = await resetPin(db, meta, id, r);
+      setMsg("New PIN for " + studentNo(id) + ": " + p);
+      tell({ title: "New PIN for " + r.name, text: "The old PIN no longer works. Give this one to the student privately:", code: p, tone: "ok" });
+    });
+  };
+  const showPhoto = async (id, r) => {
+    const no = studentNo(id);
+    if (!(await ask({ title: r.name, image: photos[no], text: "Added by the student. If you remove it, the university logo shows instead; the student can add another one.", confirm: "Remove picture", cancel: "Close", tone: "danger" }))) return;
+    guard(async () => { await removeStudentPhoto(db, no); setPhotos(({ [no]: gone, ...rest }) => rest); setMsg("Removed the picture of " + r.name + "."); });
+  };
+  const removeOne = async (id, r) => {
+    if (await ask({ title: "Delete " + r.name + "?", text: "All of their scores are deleted too. This cannot be undone.", confirm: "Delete", tone: "danger", icon: "trash" })) guard(() => removeStudent(db, id, r.key));
   };
 
   const add = (e) => {
@@ -51,13 +76,14 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin);
+      tell({ title: "Student added", text: "Student number " + r.no + ". Give this PIN to the student privately:", code: r.pin, tone: "ok" });
     });
   };
 
   const changeEmail = (id, r, value) => {
     const v = value.trim();
     if (v === (r.email || "")) return;
-    if (v && !isValidEmail(v)) { setMsg("\"" + v + "\" is not a valid email address."); return; }
+    if (v && !isValidEmail(v)) { setMsg("\"" + v + "\" is not a valid email address."); tell({ title: "Email not saved", text: "\"" + v + "\" is not a valid email address.", tone: "danger" }); return; }
     guard(async () => { await saveEmails(db, [{ id, email: v }]); });
   };
 
@@ -125,13 +151,15 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
                 <tr key={id}>
                   <td className="noprint"><input type="checkbox" aria-label={"Select " + r.name} checked={sel.has(id)} onChange={() => sel.toggle(id)} /></td>
                   <td>{studentNo(id)}</td>
-                  <td>{r.name}</td>
+                  <td>{photos[studentNo(id)]
+                    ? <span className="who"><button type="button" className="avatar noprint" onClick={() => showPhoto(id, r)} aria-label={"Picture of " + r.name}><img src={photos[studentNo(id)]} alt="" /></button>{r.name}</span>
+                    : r.name}</td>
                   <td className="noprint"><input type="email" aria-label={"Email of " + r.name} defaultValue={r.email || ""} key={id + (r.email || "")} placeholder="name@example.com" onBlur={(e) => changeEmail(id, r, e.target.value)} />
                     {r.emailed ? <div className="muted small">PIN emailed {new Date(r.emailed).toLocaleDateString()}</div> : null}</td>
                   <td className="mono">{show ? r.pin : "••••••"}</td>
                   <td className="noprint right"><div className="actions">
-                    <button className="btn small" disabled={busy} onClick={() => window.confirm("Make a new PIN for " + r.name + "? The old PIN will stop working.") && guard(async () => { const p = await resetPin(db, meta, id, r); setMsg("New PIN for " + studentNo(id) + ": " + p); })}><Icon name="key" /> Reset PIN</button>
-                    <button className="btn small danger" disabled={busy} onClick={() => window.confirm("Delete " + r.name + " and all of their scores?") && guard(() => removeStudent(db, id, r.key))}><Icon name="trash" /> Delete</button></div></td>
+                    <button className="btn small" disabled={busy} onClick={() => newPin(id, r)}><Icon name="key" /> Reset PIN</button>
+                    <button className="btn small danger" disabled={busy} onClick={() => removeOne(id, r)}><Icon name="trash" /> Delete</button></div></td>
                 </tr>
               ))}
               {!rows.length && <tr><td colSpan={6} className="muted">No students.</td></tr>}

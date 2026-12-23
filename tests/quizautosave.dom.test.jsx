@@ -3,6 +3,8 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import QuizPanel from "../src/screens/QuizPanel.jsx";
+import { Dialogs } from "../src/Dialog.jsx";
+import { answer } from "./helpers/dialog.js";
 import { draftName, readDraft, restoreDraft, writeDraft } from "../src/lib/quizDraft.js";
 
 const KEY = "secretkey123";
@@ -13,12 +15,13 @@ const QUESTIONS = [
 ];
 const session = (over) => ({ id: "qz", title: "Quiz 1", remainingMs: null, violations: 0, lockdown: false, maxViolations: 3, shuffle: false, started: 111, draft: null, draftRev: 0, questions: QUESTIONS, ...over });
 
-beforeEach(() => { cleanup(); window.localStorage.clear(); window.confirm = vi.fn(() => true); });
+beforeEach(() => { cleanup(); window.localStorage.clear(); });
 
 const open = async (over = {}, s = session()) => {
   const api = { list: vi.fn(async () => LIST), start: vi.fn(async () => s), save: vi.fn(async (_id, _a, rev) => rev), submit: vi.fn(async () => ({ points: 2, total: 2, late: false })), event: vi.fn(), ...over };
-  render(<QuizPanel quizApi={api} quizKey={KEY} onSubmitted={() => {}} />);
+  render(<><QuizPanel quizApi={api} quizKey={KEY} onSubmitted={() => {}} /><Dialogs /></>);
   fireEvent.click(await screen.findByRole("button", { name: /start quiz/i }));
+  await answer("Start quiz");
   await screen.findByText("2+2?");
   return api;
 };
@@ -57,9 +60,11 @@ describe("quiz autosave", () => {
     await open({ submit });
     fireEvent.click(screen.getByLabelText("four"));
     fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
-    await screen.findByText(/something went wrong/i);
+    await answer("Submit anyway");   // one question is left empty
+    expect(await answer("OK")).toMatch(/not submitted yet.*something went wrong/i);
     expect(readDraft(draftName(KEY, "qz", 111))).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
+    await answer("Submit anyway");   // one question is left empty
     await waitFor(() => expect(readDraft(draftName(KEY, "qz", 111))).toBeNull());
   });
   it("saves right away when the student leaves the page, without waiting", async () => {
@@ -98,7 +103,8 @@ describe("late submit message", () => {
     await open({ submit: vi.fn(async () => result) });
     fireEvent.click(screen.getByLabelText("four"));
     fireEvent.click(screen.getByRole("button", { name: /submit quiz/i }));
-    await screen.findByText(/arrived after the time limit/i);
+    await answer("Submit anyway");   // one question is left empty
+    await answer("OK");
     return document.body.textContent;
   };
   it("says how many saved answers were graded", async () => {

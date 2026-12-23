@@ -1,0 +1,118 @@
+/* Every colour in the app comes from this file. A theme is one light block and one dark block with the same names, plus its entry in
+   src/lib/theme.js (which puts data-palette and data-theme on <html>). tests/themes.test.js checks that each theme defines every
+   name and that text stays readable on it.
+   bg page · surface cards, inputs · ink text · muted quieter text · primary main buttons, chosen tab, badge · cta the one big action
+   t1-t4 soft tints (t1 is also the header and plain buttons) · line dividers · field input borders */
+:root, :root[data-palette="berry"] {
+  --bg: #fff5f6; --surface: #ffffff; --ink: #3a0718; --muted: #74404f;
+  --primary: #8c1240; --on-primary: #ffffff; --cta: #ff8a4c; --on-cta: #3a0718;
+  --t1: #ffd0dc; --t2: #dccfff; --t3: #cfe6ff; --t4: #ffcf9f; --line: #f6dbe2; --field: #9b5c70;
+}
+:root[data-palette="ocean"] {
+  --bg: #f0f8fb; --surface: #ffffff; --ink: #062a38; --muted: #3d5f6b;
+  --primary: #0b5a76; --on-primary: #ffffff; --cta: #ffc94d; --on-cta: #062a38;
+  --t1: #bfe6f2; --t2: #cfdcff; --t3: #c9f0dc; --t4: #ffe0a8; --line: #d3e6ed; --field: #537c8a;
+}
+:root[data-palette="forest"] {
+  --bg: #f4f8ef; --surface: #ffffff; --ink: #14290f; --muted: #4b6043;
+  --primary: #2c5f2d; --on-primary: #ffffff; --cta: #ffb454; --on-cta: #14290f;
+  --t1: #cfe8bf; --t2: #f3e3a6; --t3: #c3ebe0; --t4: #ffd3b0; --line: #dce8d2; --field: #64805a;
+}
+:root[data-palette="grape"] {
+  --bg: #f8f5ff; --surface: #ffffff; --ink: #23104a; --muted: #5d4d7d;
+  --primary: #5527a8; --on-primary: #ffffff; --cta: #c5f04a; --on-cta: #23104a;
+  --t1: #dfd2ff; --t2: #ffd0ea; --t3: #cfe6ff; --t4: #ffe3a6; --line: #e6def7; --field: #7a68a3;
+}
+:root[data-palette="sunset"] {
+  --bg: #fff6f0; --surface: #ffffff; --ink: #3b1206; --muted: #75493b;
+  --primary: #a8330f; --on-primary: #ffffff; --cta: #ffc04d; --on-cta: #3b1206;
+  --t1: #ffd2bd; --t2: #ffe2a3; --t3: #ffcfdc; --t4: #d9dcff; --line: #f5ddd1; --field: #9a6552;
+}
+:root[data-palette="honey"] {
+  --bg: #fffaeb; --surface: #ffffff; --ink: #2f2003; --muted: #665329;
+  --primary: #7a5200; --on-primary: #ffffff; --cta: #5a3fc0; --on-cta: #ffffff;
+  --t1: #ffe08a; --t2: #ffd3ad; --t3: #dcebb4; --t4: #e2d8ff; --line: #f0e4c2; --field: #8a7340;
+}
+:root[data-palette="mint"] {
+  --bg: #effbf6; --surface: #ffffff; --ink: #04291f; --muted: #3b6155;
+  --primary: #00664f; --on-primary: #ffffff; --cta: #ff9d8a; --on-cta: #3a0c04;
+  --t1: #b5efd9; --t2: #d5f0a8; --t3: #c8e2ff; --t4: #ffd6cc; --line: #cfeade; --field: #4f8070;
+}
+:root[data-palette="cobalt"] {
+  --bg: #f3f6ff; --surface: #ffffff; --ink: #0a1a4a; --muted: #48557f;
+  --primary: #1f3fc4; --on-primary: #ffffff; --cta: #ffd23f; --on-cta: #0a1a4a;
+  --t1: #cbd8ff; --t2: #c4eef5; --t3: #e6d3ff; --t4: #ffe39c; --line: #dbe3fa; --field: #6676a8;
+}
+:root[data-palette="candy"] {
+  --bg: #fff4fb; --surface: #ffffff; --ink: #3d0530; --muted: #78426b;
+  --primary: #b0127f; --on-primary: #ffffff; --cta: #54dccb; --on-cta: #04302b;
+  --t1: #ffc9ec; --t2: #d9d2ff; --t3: #c3f2ea; --t4: #fff0a0; --line: #f6d9ec; --field: #9f5f8f;
+}
+:root[data-palette="slate"] {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #171c24; --muted: #515a67;
+  --primary: #333d4d; --on-primary: #ffffff; --cta: #ff8f5a; --on-cta: #2b1005;
+  --t1: #d9dee7; --t2: #cfe3f2; --t3: #e3dcf0; --t4: #f3dfcc; --line: #e0e4ea; --field: #717b8a;
+}
+:root[data-theme="dark"], :root[data-theme="dark"][data-palette="berry"] {
+  --bg: #1c0c12; --surface: #2a141c; --ink: #ffe9ee; --muted: #d3a9b5;
+  --primary: #ffb1c5; --on-primary: #4a0820; --cta: #ff9a62; --on-cta: #2e0a12;
+  --t1: #55202f; --t2: #3e2f5e; --t3: #1f3f58; --t4: #5a3717; --line: #47262f; --field: #a57787;
+}
+:root[data-theme="dark"][data-palette="ocean"] {
+  --bg: #071a22; --surface: #0f2731; --ink: #e3f5fb; --muted: #9fc3cf;
+  --primary: #8fd8ee; --on-primary: #05303f; --cta: #ffcf66; --on-cta: #1c2a10;
+  --t1: #15465a; --t2: #2c3c6b; --t3: #1b4c3a; --t4: #573f12; --line: #21414d; --field: #6f97a5;
+}
+:root[data-theme="dark"][data-palette="forest"] {
+  --bg: #0f190c; --surface: #1a2716; --ink: #ebf6e4; --muted: #afc6a4;
+  --primary: #b4e09c; --on-primary: #17350f; --cta: #ffbf6e; --on-cta: #2b1a04;
+  --t1: #2f4c24; --t2: #4d4216; --t3: #1c4a42; --t4: #58351a; --line: #30422a; --field: #7f9b74;
+}
+:root[data-theme="dark"][data-palette="grape"] {
+  --bg: #150c26; --surface: #21163a; --ink: #f1eaff; --muted: #bcaadf;
+  --primary: #cdb6ff; --on-primary: #2c0f63; --cta: #cdf05f; --on-cta: #1f2a04;
+  --t1: #43306f; --t2: #5a2348; --t3: #1f3f63; --t4: #54400f; --line: #392a59; --field: #8f7dba;
+}
+:root[data-theme="dark"][data-palette="sunset"] {
+  --bg: #1d0f0a; --surface: #2b1912; --ink: #ffece4; --muted: #d8b0a1;
+  --primary: #ffb596; --on-primary: #511503; --cta: #ffc65c; --on-cta: #2e1a02;
+  --t1: #5e2a18; --t2: #533e10; --t3: #5a2338; --t4: #34365f; --line: #48291e; --field: #a87c6c;
+}
+:root[data-theme="dark"][data-palette="honey"] {
+  --bg: #191306; --surface: #271f0d; --ink: #fff3d6; --muted: #d0bd90;
+  --primary: #ffd561; --on-primary: #3b2900; --cta: #c3b2ff; --on-cta: #25105e;
+  --t1: #574208; --t2: #5b331a; --t3: #38491a; --t4: #3f3263; --line: #433717; --field: #9b8856;
+}
+:root[data-theme="dark"][data-palette="mint"] {
+  --bg: #06190f; --surface: #0f2820; --ink: #dffaef; --muted: #9cc8b8;
+  --primary: #7fe6c3; --on-primary: #003829; --cta: #ffa896; --on-cta: #3a0c04;
+  --t1: #125040; --t2: #38491a; --t3: #1d3f60; --t4: #5a2f26; --line: #1f4337; --field: #6b9c8b;
+}
+:root[data-theme="dark"][data-palette="cobalt"] {
+  --bg: #0a1024; --surface: #141c38; --ink: #e8eeff; --muted: #aebbe2;
+  --primary: #b3c5ff; --on-primary: #0b2270; --cta: #ffd95c; --on-cta: #241c00;
+  --t1: #283a78; --t2: #124a56; --t3: #47306b; --t4: #54420f; --line: #28345c; --field: #7e8dbd;
+}
+:root[data-theme="dark"][data-palette="candy"] {
+  --bg: #1d0a19; --surface: #2c1427; --ink: #ffe8f7; --muted: #d9a9cb;
+  --primary: #ffaadf; --on-primary: #53053b; --cta: #6fe8d8; --on-cta: #04302b;
+  --t1: #5e1f4d; --t2: #3b3166; --t3: #13493f; --t4: #50450f; --line: #49233f; --field: #a9789b;
+}
+:root[data-theme="dark"][data-palette="slate"] {
+  --bg: #101317; --surface: #1b2026; --ink: #eef1f5; --muted: #b2bac6;
+  --primary: #ccd6e6; --on-primary: #1d2633; --cta: #ff9d6e; --on-cta: #2b1005;
+  --t1: #363f4c; --t2: #213f54; --t3: #40365a; --t4: #533a24; --line: #323943; --field: #8590a0;
+}
+/* The same in every theme, so passed, failed and warnings always look alike. */
+:root {
+  color-scheme: light;
+  --danger: #b3102f; --on-danger: #ffffff; --bad-soft: #ffd9d6; --bad-ink: #8a0a22; --ok-soft: #c6f0d1; --ok-ink: #0c3d1e;
+  --pass: #c6f0d1; --borderline: #ffe59a; --fail: #ffc4c0; --on-perf: #1d1d1d;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --danger: #ff9aa5; --on-danger: #3a0410; --bad-soft: #5f1a26; --bad-ink: #ffdadd; --ok-soft: #1d5733; --ok-ink: #d8ffe4;
+  --pass: #1d5733; --borderline: #5f4a0c; --fail: #76222f; --on-perf: #ffffff;
+}
+/* Before the browser code sets data-theme */
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --bg: #1c0c12; --ink: #ffe9ee; color-scheme: dark; } }

@@ -15,6 +15,7 @@
 
 import { recordKey, makePin, makeSalt, safeId, normId, studentNo, taggedRowId } from "./keys.js";
 import { DEFAULT_SCALE, DEFAULT_SCALE_NOTE } from "./grading.js";
+import { isPhoto } from "./photo.js";
 import { LEGACY_TERM, scopeToTerm, termOf, termsOf } from "./terms.js";
 
 const clean = (obj) => JSON.parse(JSON.stringify(obj)); // drops undefined
@@ -106,6 +107,16 @@ export function createStudentApi(db) {
         })()
       ),
 
+    /* The student's own picture: a data: address, null when there is none, undefined when it cannot be had (for example the
+       database is older than supabase/schema.sql), so the page simply keeps the logo. */
+    photo: (key) => withTimeout(Promise.resolve(db.rpc("get_student_photo", { p_key: key })).then((r) => { const p = unwrap(r); return isPhoto(p) ? p : null; })).catch(() => undefined),
+    setPhoto: (key, photo) =>
+      withTimeout(
+        (async () => {
+          if (!unwrap(await db.rpc("set_student_photo", { p_key: key, p_photo: photo }))) throw Object.assign(new Error("no match"), { code: "nomatch" });
+        })()
+      ),
+
     /* Quizzes: the list has no questions. start() returns them without answers and starts the server's clock;
        submit() is scored on the server. event() reports something suspicious the page noticed. */
     quizzes: (key) => withTimeout(Promise.resolve(db.rpc("get_quizzes", { p_key: key })).then((r) => unwrap(r) || [])),
@@ -128,6 +139,15 @@ export function createStudentApi(db) {
 }
 
 /* ---------------------------- teacher side ---------------------------- */
+
+/* The pictures of a section's students: { student number: data: address }. Empty when the database does not have pictures yet. */
+export async function sectionPhotos(db, sec) {
+  try {
+    const all = unwrap(await db.rpc("get_section_photos", { p_sec: sec })) || {};
+    return Object.fromEntries(Object.entries(all).filter(([, p]) => isPhoto(p)));
+  } catch { return {}; }
+}
+export const removeStudentPhoto = async (db, no) => { unwrap(await db.rpc("remove_student_photo", { p_no: no })); };
 
 /* `reload` sources join several tables, so a realtime event cannot be patched into the copy in memory: the rows it names are
    read again instead (`scope` is the column that names them), or the whole table when the event does not say. `also` lists

@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
 import Busy from "../Busy.jsx";
-import logo from "../logo.js";
+import { Badge, Seal } from "../Shape.jsx";
+import ProfilePicture from "./ProfilePicture.jsx";
+import { tellFailed } from "../Dialog.jsx";
 import { getDb } from "../supabase.js";
 import { createStudentApi } from "../lib/db.js";
 import { computeGrade, hasValue, inRecordOrder, isNum, usableScale } from "../lib/grading.js";
@@ -23,7 +25,7 @@ const TABS = [
 ];
 
 /* Same frame as the instructor page: header with the logo, tab bar, then cards and grid tables. */
-export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch = () => {}, busy, initialTab = "summary", quizApi, onQuizSubmitted }) {
+export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch = () => {}, busy, initialTab = "summary", quizApi, onQuizSubmitted, photo, onPhoto }) {
   const { record, section, meta } = data;
   const [tab, setTab] = useState(initialTab);
   const view = useMemo(() => {
@@ -33,10 +35,10 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
   }, [record, section]);
 
   return (
-    <main className="shell wide mid">
+    <main className="shell wide mid with-dock">
       <header className="topbar">
         <div className="brand">
-          <img className="logo" src={logo} alt="Bulacan State University" />
+          <ProfilePicture photo={photo} onChange={onPhoto} />
           <div>
             <h1>{meta.title || "ALAB Student Portal"}</h1>
             <p className="muted small">{[record.name, studentNo(record.id)].filter(Boolean).join(" · ")}{section ? " · " + termOf(section) : meta.term ? " · " + meta.term : ""}</p>
@@ -54,18 +56,55 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
           <button className="btn ghost" onClick={onLogout}><Icon name="logout" /> Sign out</button>
         </div>
       </header>
-      <nav className="tabs" role="tablist">
+      <nav className="tabs dock" role="tablist">
         {(quizApi ? [...TABS, ["quizzes", "Quizzes", "quiz"]] : TABS).map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon name={icon} /> {label}</button>
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon name={icon} size={20} /> {label}</button>
         ))}
       </nav>
 
       {tab === "quizzes" && quizApi && <QuizPanel quizApi={quizApi} quizKey={data.key} onSubmitted={onQuizSubmitted} />}
 
       {tab === "summary" && (
-        <>
-          <section className="card">
-            <h2><Icon name="user" size={20} /> {record.name}</h2>
+        <div className={"overview" + (view ? "" : " plain")}>
+          {view && (
+            view.grade.pending
+              ? <Badge label="Final grade" word="Pending">The final exam has not been recorded yet.</Badge>
+              : <Badge label="Final grade" value={fmt2(view.grade.total)}><strong>{view.grade.remarks}</strong>, equivalent <strong>{view.grade.equiv.toFixed(2)}</strong></Badge>
+          )}
+
+          {!view ? (
+            <section className="card"><p>Your section's grading details are not available yet.</p></section>
+          ) : (
+            <section className="points">
+              <h2>Points earned</h2>
+              <ul className="point-grid">
+                {view.grade.cats.map((c) => (
+                  <li className="point" key={c.id}>
+                    <span>{c.title}</span>
+                    <span><strong className="point-value">{fmt2(c.pts)}</strong> / {fmtNum(c.weight)}</span>
+                    {c.entered < c.count && <span className="small">{c.entered} of {c.count} recorded</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="point-total">{view.grade.pending ? "Total so far" : "Total"} <strong>{fmt2(view.grade.total)}</strong> / {fmtNum(view.grade.cats.reduce((a, c) => a + c.weight, 0))}</p>
+            </section>
+          )}
+
+          {view && !view.grade.pending && onAcknowledge && (
+            <section className="ack">
+              {record.ack ? (
+                <p className="ok" role="status"><Icon name="check" /> You acknowledged your grade on {fmtDate(record.ack)}.</p>
+              ) : (
+                <>
+                  <button type="button" className="btn cta" onClick={onAcknowledge} disabled={busy}><Icon name="check" size={22} /> I acknowledge my grade</button>
+                  <p className="muted small">Press the button once you have reviewed your grade and agree with it. Your instructor will see that it is ready for posting.</p>
+                </>
+              )}
+            </section>
+          )}
+
+          <section className="card about">
+            <h2>{record.name}</h2>
             <dl className="facts">
               <div><dt>Student no.</dt><dd>{studentNo(record.id)}</dd></div>
               {section && <div><dt>Semester</dt><dd>{termOf(section)}</dd></div>}
@@ -78,63 +117,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
             </dl>
             {record.updated && <p className="muted small">Last updated {fmtDate(record.updated)}</p>}
           </section>
-
-          {!view ? (
-            <section className="card"><p>Your section's grading details are not available yet.</p></section>
-          ) : (
-            <>
-              <section className="card summary">
-                {view.grade.pending ? (
-                  <div className="pending">Final grade pending – the final exam has not been recorded yet.</div>
-                ) : (
-                  <>
-                    <div><span className="label">Final grade</span><strong className="big">{fmt2(view.grade.total)}</strong></div>
-                    <div><span className="label">Equivalent</span><strong className="big">{view.grade.equiv.toFixed(2)}</strong></div>
-                    <div>
-                      <span className="label">Remarks</span>
-                      <strong className={"big " + (view.grade.remarks === "Passed" ? "ok" : "bad")}>{view.grade.remarks}</strong>
-                    </div>
-                  </>
-                )}
-              </section>
-
-              {!view.grade.pending && onAcknowledge && (
-                <section className="card ack">
-                  {record.ack ? (
-                    <p className="ok" role="status"><Icon name="check" /> You acknowledged your grade on {fmtDate(record.ack)}.</p>
-                  ) : (
-                    <>
-                      <p className="muted small">Press the button once you have reviewed your grade and agree with it. Your instructor will see that it is ready for posting.</p>
-                      <button type="button" className="btn primary" onClick={onAcknowledge} disabled={busy}><Icon name="check" /> I acknowledge my grade</button>
-                    </>
-                  )}
-                </section>
-              )}
-
-              <section className="card flush">
-                <div className="scroll">
-                  <table className="grid">
-                    <thead>
-                      <tr><th>Component</th><th className="num">Weight</th><th className="num">Points earned</th></tr>
-                    </thead>
-                    <tbody>
-                      {view.grade.cats.map((c) => (
-                        <tr key={c.id}>
-                          <td>{c.title}{c.entered < c.count && <span className="muted small"> ({c.entered}/{c.count} recorded)</span>}</td>
-                          <td className="num">{fmtNum(c.weight)}%</td>
-                          <td className="num">{fmt2(c.pts)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr><th>Total</th><th className="num">{fmtNum(view.grade.cats.reduce((a, c) => a + c.weight, 0))}%</th><th className="num">{fmt2(view.grade.total)}</th></tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </section>
-            </>
-          )}
-        </>
+        </div>
       )}
 
       {tab === "scores" && (!view ? (
@@ -195,6 +178,14 @@ export default function StudentPortal() {
   const [what, setWhat] = useState("Please wait…");   // what the wait box says
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
+  const [photo, setPhoto] = useState(undefined);   // see ProfilePicture; it belongs to the student, so it is the same in every section
+  const photoKey = data && data.key;
+  useEffect(() => {
+    if (!photoKey) { setPhoto(undefined); return undefined; }
+    let alive = true;
+    api.photo(photoKey).then((p) => { if (alive) setPhoto(p); });
+    return () => { alive = false; };
+  }, [api, photoKey]);
 
   const run = async (fn, label = "Please wait…") => {
     setWhat(label);
@@ -203,7 +194,9 @@ export default function StudentPortal() {
     try {
       setData(await fn());
     } catch (e) {
-      setError(ERRORS[e.code] || "Something went wrong. Please try again.");
+      const why = ERRORS[e.code] || "Something went wrong. Please try again.";
+      setError(why);
+      if (data) tellFailed("That did not work", { message: why });   // on the sign-in card the message is right above the button
       if (e.code === "nomatch" && data) setData(null);
     } finally {
       setBusy(false);
@@ -243,6 +236,7 @@ export default function StudentPortal() {
           onRefresh={() => run(async () => keepOthers(await api.refresh(data.key)), "Refreshing your grades…")}
           onSwitch={(key) => run(async () => keepOthers(await api.refresh(key)), "Loading that class…")}
           onAcknowledge={() => run(async () => { await api.acknowledge(data.key); return keepOthers(await api.refresh(data.key)); }, "Saving your acknowledgment…")}
+          photo={photo} onPhoto={async (next) => { await api.setPhoto(data.key, next); setPhoto(next); }}
           quizApi={quizApi}
           onQuizSubmitted={() => run(async () => keepOthers(await api.refresh(data.key)), "Updating your grades…")}
           onLogout={logout} />
@@ -254,8 +248,8 @@ export default function StudentPortal() {
     <main className="shell narrow">
       <Busy show={busy} text={what} />
       <form className="card login" onSubmit={submit}>
-        <img className="logo" src={logo} alt="Bulacan State University" />
-        <h1><Icon name="scores" size={22} /> ALAB Student Portal</h1>
+        <Seal className="large" />
+        <h1>ALAB Student Portal</h1>
         <p className="muted intro">Enter your student number and the PIN your instructor gave you.</p>
         <label>
           <Icon name="user" /> Student number
@@ -268,7 +262,7 @@ export default function StudentPortal() {
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? "Signing in…" : "Sign in"}</button>
         <p className="muted small">Your grades are private. Do not share your PIN.</p>
-        <p className="small center"><a href="/teacher"><Icon name="user" /> Instructor sign in</a></p>
+        <a className="btn center" href="/teacher"><Icon name="user" /> Instructor sign in</a>
       </form>
     </main>
   );

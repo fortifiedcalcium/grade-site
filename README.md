@@ -45,6 +45,20 @@ The site is a Next.js app exported as plain files (`out/`), so Firebase Hosting 
 holds. `npm run preview` serves the finished build on http://localhost:5050 with the same rules and headers as the live site. An older
 `.env` with the `VITE_` names keeps working.
 
+### Color themes
+
+Each visitor picks a theme (Berry, Ocean, Forest, Grape, Sunset, Honey, Mint, Cobalt, Candy or Slate) with **Colors** and light or dark next to it; the choice is kept on that device.
+All colors are in `src/themes.css`. To add a theme, copy a light and a dark block there and add one line to `PALETTES` in `src/lib/theme.js`;
+`npm test` then checks that no color is missing and that the text stays readable.
+
+### Profile pictures
+
+Students can add their own picture by pressing the logo in their header; it then shows there instead of the logo. It is cropped to a
+square and shrunk on their device first to WebP (JPEG on Safari, which cannot make WebP; usually well under 30 KB, without the photo's location data) and stored in `student_photos`, which has no
+public address: only the student (with their key) and the instructors of their sections can see it. Instructors see it beside the name
+in **Students & PINs** and can remove it there. For a database set up before this existed, run `supabase/schema.sql` again; until then
+the button does not appear.
+
 ## 5. First use
 
 1. Go to `/teacher`, sign in, open **Import**, choose your class record `.xlsx`, review the summary, **Import**.

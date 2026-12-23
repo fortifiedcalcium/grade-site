@@ -554,3 +554,61 @@ describe("a late submit is graded on the answers saved in time", () => {
     await pg.query("select public.delete_section('late')");
   });
 });
+
+describe("profile pictures", () => {
+  const PIC = "data:image/webp;base64,/9j/4AAQ", PIC2 = "data:image/jpeg;base64,/9j/4BBB=";
+  const one = async (sql, params) => (await pg.query(sql, params)).rows[0].r;
+  const set = (key, photo) => one("select public.set_student_photo($1, $2) as r", [key, photo]);
+  const mine = (key) => one("select public.get_student_photo($1) as r", [key]);
+  beforeAll(async () => {
+    await as("authenticated", ADMIN);
+    await pg.query(`select public.save_sections('[{"id":"pa","name":"PA"},{"id":"pb","name":"PB"}]')`);
+    await pg.query(`select public.upsert_students('[{"id":"P1","name":"Pia","sec":"pa","pin":"1","key":"kp1"},{"id":"P1@pb","name":"Pia","sec":"pb","pin":"1","key":"kp1b"},{"id":"P2","name":"Paz","sec":"pa","pin":"2","key":"kp2"}]')`);
+  });
+  it("lets a student save, replace and remove their own picture, in every section they are in", async () => {
+    await as("anon");
+    expect(await mine("kp1")).toBeNull();
+    expect(await set("kp1", PIC)).toBe(true);
+    expect(await mine("kp1b")).toBe(PIC);
+    expect(await mine("kp2")).toBeNull();          // nobody else's changes
+    expect(await set("kp1b", PIC2)).toBe(true);
+    expect(await mine("kp1")).toBe(PIC2);
+    expect(await set("kp1", null)).toBe(true);
+    expect(await mine("kp1")).toBeNull();
+    expect(await set("wrong", PIC)).toBe(false);
+  });
+  it("refuses anything that is not a small WebP or JPEG", async () => {
+    await as("anon");
+    for (const bad of ["https://example.com/x.jpg", "data:image/svg+xml;base64,PHN2Zz4=", "data:text/html;base64,PGI+", PIC + '" onerror="x', "", "data:image/jpeg;base64," + "A".repeat(80000)]) await rejects(set("kp1", bad), /check constraint/);
+  });
+  it("cannot be read or listed directly, or through the instructor functions, by students", async () => {
+    await as("anon");
+    await rejects(pg.query("select * from public.student_photos"), /permission denied/);
+    await rejects(pg.query("select public.get_section_photos('pa')"), /permission denied/);
+    await rejects(pg.query("select public.remove_student_photo('P1')"), /permission denied/);
+  });
+  it("shows an instructor the pictures of their own sections only, and lets only them remove one", async () => {
+    await as("anon");
+    await set("kp1", PIC);
+    for (const [uid] of [[TEACHER2], [OTHER]]) {
+      await as("authenticated", uid);
+      await rejects(pg.query("select public.get_section_photos('pa')"), /not allowed/);
+      await rejects(pg.query("select public.remove_student_photo('P1')"), /not allowed/);
+      await rejects(pg.query("select * from public.student_photos"), /permission denied/);
+    }
+    await as("authenticated", ADMIN);
+    expect(await one("select public.get_section_photos('pa') as r")).toEqual({ P1: PIC });
+    await pg.query("select public.remove_student_photo('P1')");
+    expect(await one("select public.get_section_photos('pa') as r")).toEqual({});
+  });
+  it("goes away with the student, but not with one of their sections", async () => {
+    await as("anon");
+    await set("kp1", PIC);
+    await as("authenticated", ADMIN);
+    await pg.query("select public.delete_section('pa')");
+    expect(await mine("kp1b")).toBe(PIC);
+    await pg.query("select public.delete_section('pb')");
+    await pg.exec("reset role");
+    expect((await pg.query("select * from public.student_photos")).rows).toEqual([]);
+  });
+});

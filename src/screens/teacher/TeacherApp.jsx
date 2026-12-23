@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
 import Busy from "../../Busy.jsx";
-import logo from "../../logo.js";
+import { Seal } from "../../Shape.jsx";
 import { getAuth, getDb } from "../../supabase.js";
 import { isTeacher, listen, listenEnrollments } from "../../lib/db.js";
 import { describeAuthError } from "../../lib/authErrors.js";
@@ -53,18 +53,18 @@ function SignIn() {
     <main className="shell narrow">
       <Busy show={busy} text={register ? "Creating your account…" : "Signing you in…"} />
       <form className="card login" onSubmit={submit}>
-        <img className="logo" src={logo} alt="Bulacan State University" />
-        <h1><Icon name="user" size={22} /> {register ? "Create instructor account" : "Instructor sign in"}</h1>
+        <Seal className="large" />
+        <h1>{register ? "Create instructor account" : "Instructor sign in"}</h1>
         <label><Icon name="mail" /> Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></label>
         <label><Icon name="key" /> Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={register ? "new-password" : "current-password"} /></label>
         {register && <label><Icon name="key" /> Confirm password<input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></label>}
         {notice && <p className="banner info" role="status"><Icon name="info" /> {notice}</p>}
         {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
         <button className="btn primary" disabled={busy}><Icon name="login" /> {busy ? (register ? "Creating…" : "Signing in…") : (register ? "Create account" : "Sign in")}</button>
-        <p className="small center">
-          <a href="#" onClick={(e) => { e.preventDefault(); setRegister(!register); setError(""); setNotice(""); }}><Icon name={register ? "login" : "plus"} /> {register ? "Have an account? Sign in" : "Need an account? Register"}</a>
-          {" · "}<a href="/"><Icon name="back" /> Student view</a>
-        </p>
+        <div className="login-more">
+          <button type="button" className="btn" disabled={busy} onClick={() => { setRegister(!register); setError(""); setNotice(""); }}><Icon name={register ? "login" : "plus"} /> {register ? "Sign in" : "Register"}</button>
+          <a className="btn" href="/"><Icon name="back" /> Student view</a>
+        </div>
       </form>
     </main>
   );
@@ -138,10 +138,10 @@ export function Dashboard({ user, initialTab = "grades" }) {
   const ctx = { db, meta: meta || {}, sections: mine, takenIds, roster: roster || {}, records: records || {}, quizzes: quizzes || {}, attempts: attempts || {} };
 
   return (
-    <main className="shell wide">
+    <main className="shell wide with-rail">
       <header className="topbar">
         <div className="brand">
-          <img className="logo" src={logo} alt="Bulacan State University" />
+          <Seal />
           <div>
             <h1>ALAB Student Portal – Instructor</h1>
             <p className="muted small">{user.email}</p>
@@ -152,11 +152,12 @@ export function Dashboard({ user, initialTab = "grades" }) {
           <button className="btn ghost" onClick={() => getAuth().signOut()}><Icon name="logout" /> Sign out</button>
         </div>
       </header>
-      <nav className="tabs" role="tablist">
+      <nav className="tabs rail" role="tablist">
         {TABS.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><Icon name={icon} /> {label}</button>
+          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><span className="tab-icon"><Icon name={icon} size={20} /></span> {label}</button>
         ))}
       </nav>
+      <div className="tab-body">
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
       {loading ? (
         <p className="muted">Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</p>
@@ -171,6 +172,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
       ) : (
         <SettingsTab {...ctx} />
       )}
+      </div>
     </main>
   );
 }

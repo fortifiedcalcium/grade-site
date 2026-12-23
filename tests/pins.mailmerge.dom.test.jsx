@@ -3,6 +3,8 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import PinsTab from "../src/screens/teacher/PinsTab.jsx";
+import { Dialogs } from "../src/Dialog.jsx";
+import { answer } from "./helpers/dialog.js";
 
 const sections = { a: { name: "BSIT 3-A" }, b: { name: "BSIT 3-B" } };
 const roster = {
@@ -38,12 +40,12 @@ describe("Students & PINs: email PINs from the app", () => {
   it("sends only students who have an email and passes the instructor's session to the function", async () => {
     const invoke = vi.fn(async (name, { body }) => ({ data: { results: body.messages.map((m) => ({ id: m.id, ok: true })) }, error: null }));
     const rpc = vi.fn();
-    window.confirm = vi.fn(() => true);
     const r = { ...roster, S1: { ...roster.S1, email: "ana@x.edu" } };
-    render(<PinsTab db={{ rpc, functions: { invoke } }} user={{ email: "teacher@x.edu" }} meta={{ salt: "x" }} sections={sections} roster={r} />);
+    render(<><PinsTab db={{ rpc, functions: { invoke } }} user={{ email: "teacher@x.edu" }} meta={{ salt: "x" }} sections={sections} roster={r} /><Dialogs /></>);
     fireEvent.click(screen.getByRole("button", { name: /^email pins$/i }));
     expect(screen.getByText(/ready to send/).textContent).toContain("1");
     fireEvent.click(screen.getByRole("button", { name: /send pins \(1\)/i }));
+    const asked = await answer("Send PINs");
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     expect(invoke.mock.calls[0][0]).toBe("send-pins");
     const body = invoke.mock.calls[0][1].body;
@@ -52,7 +54,6 @@ describe("Students & PINs: email PINs from the app", () => {
     expect(body.messages[0].text).toContain("AAA111");
     expect(body.test).toBe(false);
     await waitFor(() => expect(screen.getByText(/Sent 1 email/)).toBeTruthy());
-    const asked = window.confirm.mock.calls[0][0];
     expect(asked).toContain("AQUINO, ANA <ana@x.edu>");     // the confirmation lists who is about to be emailed
     expect(asked).toContain("section BSIT 3-A");
   });
@@ -60,11 +61,11 @@ describe("Students & PINs: email PINs from the app", () => {
   it("can mark students as already emailed without sending anything", async () => {
     const invoke = vi.fn();
     const rpc = vi.fn(async () => ({ data: null, error: null }));
-    window.confirm = vi.fn(() => true);
     const r = { ...roster, S1: { ...roster.S1, email: "ana@x.edu" } };
-    render(<PinsTab db={{ rpc, functions: { invoke } }} user={{ email: "t@x.edu" }} meta={{ salt: "x" }} sections={sections} roster={r} />);
+    render(<><PinsTab db={{ rpc, functions: { invoke } }} user={{ email: "t@x.edu" }} meta={{ salt: "x" }} sections={sections} roster={r} /><Dialogs /></>);
     fireEvent.click(screen.getByRole("button", { name: /^email pins$/i }));
     fireEvent.click(screen.getByRole("button", { name: /mark as already emailed/i }));
+    await answer("Mark as emailed");
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("mark_emailed", { p_ids: ["S1"] }));
     expect(invoke).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByText(/No email was sent/)).toBeTruthy());

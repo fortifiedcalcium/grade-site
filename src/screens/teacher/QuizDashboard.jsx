@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../../Icon.jsx";
+import { Badge } from "../../Shape.jsx";
 import { buildDashboard } from "../../lib/quizDashboard.js";
 import { fmtClock } from "../../lib/quiz.js";
 
@@ -46,12 +47,14 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
 
   return (
     <div aria-label="Quiz dashboard" role="region">
+      <div className="lead">
+      <Badge label="Average score" value={pct(t.average)}>{t.average == null ? "no on-time submissions yet" : "on-time submissions"}</Badge>
       <div className="stat-grid">
         <Tile icon="quiz" tone="t-quiz" label="Published quizzes" value={t.published} note={t.drafts ? t.drafts + " draft" + (t.drafts === 1 ? "" : "s") : "no drafts"} />
         <Tile icon="done" tone="t-done" label="Completion" value={pct(t.completion)} note={t.expected ? t.submitted + " of " + t.expected + " submissions" : "nothing to submit yet"} />
-        <Tile icon="star" tone="t-score" label="Average score" value={pct(t.average)} note={t.average == null ? "no on-time submissions yet" : "on-time submissions"} />
         <Tile icon="play" tone="t-live" label="Taking a quiz now" value={t.inProgress} note={t.students + " student" + (t.students === 1 ? "" : "s") + " in this section"} />
         <Tile icon="flag" tone="t-review" label="To review" value={t.toReview} note="warnings, late or unsubmitted" />
+      </div>
       </div>
 
       {d.live.length > 0 && (

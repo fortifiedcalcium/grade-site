@@ -5,6 +5,7 @@
 --   subjects      code + description                                   (one row per subject, anyone can read)
 --   sections      one class: name, semester, subject, instructor, grading scheme    (anyone can read)
 --   students      student number + name + email                        (instructors, for their own students)
+--   student_photos  a student's own profile picture (optional)          (that student by key; instructors, for their own students)
 --   enrollments   one student in one section: PIN, secret key, scores, acknowledgment   (instructors, own sections)
 --   quizzes, quiz_attempts, meta, admins
 -- A database set up with the older layout (roster + records) is converted in place by the migration block below; the old
@@ -295,6 +296,16 @@ create table if not exists public.quiz_drafts (
 alter table public.quiz_drafts enable row level security;
 revoke all on public.quiz_drafts from anon, authenticated;
 
+-- A student's own profile picture: a small square WebP, or JPEG from browsers that cannot make WebP (the app shrinks it first), kept as text. Pictures are personal data, so there
+-- is no public address for them and nobody can read or write this table directly: only the four functions further down do.
+create table if not exists public.student_photos (
+  student_no text primary key references public.students (student_no) on delete cascade on update cascade,
+  photo      text not null check (char_length(photo) <= 80000 and photo ~ '^data:image/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$'),
+  updated    timestamptz not null default now()
+);
+alter table public.student_photos enable row level security;
+revoke all on public.student_photos from anon, authenticated;
+
 -- ---------------------------------------------------------------- row level security
 alter table public.meta          enable row level security;
 alter table public.subjects      enable row level security;
@@ -377,6 +388,54 @@ create or replace function public.get_records(p_keys text[]) returns jsonb
   from public.enrollments e join public.students st on st.student_no = e.student_no
   where e.key = any (p_keys[1:50])
 $$;
+
+-- ---------------------------------------------------------------- profile pictures
+-- The student's own picture, by the same secret key as get_record. Null when there is none.
+create or replace function public.get_student_photo(p_key text) returns text
+  language sql stable security definer set search_path = public as $$
+  select p.photo from public.enrollments e join public.student_photos p on p.student_no = e.student_no where e.key = p_key
+$$;
+
+-- Saves the student's picture, or removes it (null). False when the key matches nobody. The table checks what a picture may be.
+create or replace function public.set_student_photo(p_key text, p_photo text) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare v_no text;
+begin
+  select student_no into v_no from public.enrollments where key = p_key;
+  if v_no is null then return false; end if;
+  if p_photo is null then
+    delete from public.student_photos where student_no = v_no;
+  else
+    insert into public.student_photos (student_no, photo) values (v_no, p_photo)
+      on conflict (student_no) do update set photo = excluded.photo, updated = now();
+  end if;
+  return true;
+end $$;
+
+-- { student number: picture } for one section the caller manages.
+create or replace function public.get_section_photos(p_sec text) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.can_manage_section(p_sec) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return (select coalesce(jsonb_object_agg(p.student_no, p.photo), '{}'::jsonb)
+            from public.enrollments e join public.student_photos p on p.student_no = e.student_no where e.sec = p_sec);
+end $$;
+
+-- An instructor takes down the picture of one of their own students.
+create or replace function public.remove_student_photo(p_no text) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.can_see_student(p_no) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  delete from public.student_photos where student_no = p_no;
+end $$;
+
+revoke execute on function public.get_student_photo(text), public.set_student_photo(text, text), public.get_section_photos(text), public.remove_student_photo(text) from public, anon, authenticated;
+grant execute on function public.get_student_photo(text), public.set_student_photo(text, text) to anon, authenticated;
+grant execute on function public.get_section_photos(text), public.remove_student_photo(text) to authenticated;
 
 -- ---------------------------------------------------------------- instructor operations (all-or-nothing)
 create or replace function public.require_admin() returns void

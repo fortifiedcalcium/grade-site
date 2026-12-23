@@ -2,6 +2,9 @@ import React, { Suspense, lazy } from "react";
 import Icon from "./Icon.jsx";
 import StudentPortal from "./screens/StudentPortal.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
+import { Backdrop } from "./Shape.jsx";
+import { Dialogs } from "./Dialog.jsx";
+import Footer from "./Footer.jsx";
 import { isConfigured } from "./supabase.js";
 
 const TeacherApp = lazy(() => import("./screens/teacher/TeacherApp.jsx"));
@@ -36,8 +39,11 @@ function Page({ page }) {
 export default function App({ page = "student" }) {
   return (
     <>
+      <Backdrop />
       <ThemeToggle />
       <Page page={page} />
+      <Footer />
+      <Dialogs />
     </>
   );
 }

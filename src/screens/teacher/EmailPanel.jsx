@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import Busy from "../../Busy.jsx";
+import { ask, tellFailed } from "../../Dialog.jsx";
 import { markEmailed, sendPinEmails } from "../../lib/db.js";
 import { DEFAULT_TEMPLATE, PLACEHOLDERS, MAX_BATCH, buildPlan, renderMessage, isValidEmail } from "../../lib/emailpins.js";
 
@@ -30,7 +31,8 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
   const plan = useMemo(() => buildPlan({ roster, sections, ids, template: t, link, onlyUnsent }), [roster, sections, ids, t, link, onlyUnsent]);
   const noEmail = plan.skipped.filter((s) => s.reason === "no valid email").length;
 
-  const run = async (fn) => { setBusy(true); setLog(""); try { await fn(); } catch (e) { setLog(e.message || "Something went wrong."); } finally { setBusy(false); } };
+  const run = async (fn) => { setBusy(true); setLog(""); try { await fn(); } catch (e) { setLog(e.message || "Something went wrong."); tellFailed("That did not work", e); } finally { setBusy(false); } };
+  const askFirst = async (d) => { setBusy(false); const ok = await ask(d); if (ok) setBusy(true); return ok; };   // no "please wait" box behind the question
   const opts = { sender: t.sender, replyTo: t.replyTo };
 
   const sendTest = () => run(async () => {
@@ -44,15 +46,17 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
   const sendAll = () => run(async () => {
     if (plan.unknown.length) throw new Error("Unknown placeholder" + (plan.unknown.length > 1 ? "s" : "") + ": " + plan.unknown.map((n) => "{{" + n + "}}").join(", ") + ". Nothing was sent.");
     if (!plan.ready.length) throw new Error("Nobody to email. Add emails first, or untick 'only students not emailed yet'.");
-    const names = plan.ready.slice(0, 8).map((m) => "  " + (roster[m.id] ? roster[m.id].name : m.id) + " <" + m.to + ">");
+    const names = plan.ready.slice(0, 8).map((m) => (roster[m.id] ? roster[m.id].name : m.id) + " <" + m.to + ">");
     const scopeName = scope === "selected" ? "the selected students" : scope === "section" ? "section " + ((sections[activeId] && sections[activeId].name) || activeId) : (term ? "all sections in " + term : "all sections");
     const already = plan.skipped.filter((x) => x.reason === "already emailed").length;
-    if (!window.confirm(
-      "Email " + plan.ready.length + " student" + (plan.ready.length === 1 ? "" : "s") + " their PIN now?\n\n" +
-      "Sending to: " + scopeName + (onlyUnsent ? "" : " (INCLUDING students already emailed)") + "\n" +
-      names.join("\n") + (plan.ready.length > names.length ? "\n  ... and " + (plan.ready.length - names.length) + " more" : "") + "\n\n" +
-      (onlyUnsent ? already + " already-emailed student" + (already === 1 ? " is" : "s are") + " skipped." : "Students who already got their PIN will get it again.")
-    )) return;
+    const go = await askFirst({
+      title: "Email " + plan.ready.length + " student" + (plan.ready.length === 1 ? "" : "s") + " their PIN now?",
+      text: "Sending to: " + scopeName + (onlyUnsent ? "" : " (INCLUDING students already emailed)") + "\n\n" +
+        names.join("\n") + (plan.ready.length > names.length ? "\n... and " + (plan.ready.length - names.length) + " more" : "") + "\n\n" +
+        (onlyUnsent ? already + " already-emailed student" + (already === 1 ? " is" : "s are") + " skipped." : "Students who already got their PIN will get it again."),
+      confirm: "Send PINs", icon: "mail",
+    });
+    if (!go) return;
     let ok = 0; const failed = [];
     for (let i = 0; i < plan.ready.length; i += MAX_BATCH) {
       setLog("Sending " + Math.min(i + MAX_BATCH, plan.ready.length) + " of " + plan.ready.length + "...");
@@ -66,7 +70,7 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
   const markAll = () => run(async () => {
     const list = plan.ready.map((m) => m.id);
     if (!list.length) throw new Error("Nobody to mark. Only students with a valid email who are not marked yet are counted.");
-    if (!window.confirm("Mark " + list.length + " student" + (list.length === 1 ? "" : "s") + " as already emailed WITHOUT sending anything? Send PINs will then skip them.")) return;
+    if (!(await askFirst({ title: "Mark " + list.length + " student" + (list.length === 1 ? "" : "s") + " as already emailed?", text: "Nothing is sent. Send PINs will then skip them.", confirm: "Mark as emailed", icon: "mail" }))) return;
     await markEmailed(db, list);
     setLog("Marked " + list.length + " student" + (list.length === 1 ? "" : "s") + " as already emailed. No email was sent.");
   });
@@ -101,7 +105,7 @@ export default function EmailPanel({ db, user, roster, sections, activeId, selec
       <p>
         <strong>{plan.ready.length}</strong> ready to send
         {plan.skipped.length > 0 && <> · {noEmail} without a valid email · {plan.skipped.length - noEmail} skipped</>}
-        {plan.unknown.length > 0 && <span style={{ color: "var(--bad)" }}> · unknown placeholder: {plan.unknown.join(", ")}</span>}
+        {plan.unknown.length > 0 && <span style={{ color: "var(--danger)" }}> · unknown placeholder: {plan.unknown.join(", ")}</span>}
       </p>
       <div className="row">
         <button className="btn" disabled={busy} onClick={sendTest}>Send a test to me</button>
