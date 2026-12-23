@@ -27,6 +27,14 @@ describe("legal pages and footer", () => {
     expect(screen.getAllByRole("link", { name: /@/ })[0].getAttribute("href")).toMatch(/^mailto:/);
     expect(screen.getByRole("link", { name: /National Privacy Commission/ }).getAttribute("href")).toBe("https://privacy.gov.ph/");
   });
+  it("each page has a button to the other one", () => {
+    render(<App page="privacy" />);
+    expect(screen.getByRole("link", { name: "View the Terms of Use" }).getAttribute("href")).toBe("/terms");
+    cleanup();
+    render(<App page="terms" />);
+    expect(screen.getByRole("link", { name: "View the Privacy Notice" }).getAttribute("href")).toBe("/privacy");
+    expect(screen.getByRole("link", { name: "Go to the portal" }).getAttribute("href")).toBe("/");
+  });
   it("the terms open, and the site serves both addresses", () => {
     render(<App page="terms" />);
     expect(screen.getByRole("heading", { level: 1, name: "Terms of Use" })).toBeTruthy();

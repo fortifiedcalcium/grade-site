@@ -134,7 +134,12 @@ export default function Legal({ page }) {
   return (
     <main className="shell legal">
       <article className="card">{page === "terms" ? <Terms /> : <Privacy />}</article>
-      <a className="btn" href="/"><Icon name="back" /> Go to the portal</a>
+      <div className="legal-nav">
+        <a className="btn" href="/"><Icon name="back" /> Go to the portal</a>
+        {page === "terms"
+          ? <a className="btn primary" href="/privacy"><Icon name="eye" /> View the Privacy Notice</a>
+          : <a className="btn primary" href="/terms"><Icon name="eye" /> View the Terms of Use</a>}
+      </div>
     </main>
   );
 }
