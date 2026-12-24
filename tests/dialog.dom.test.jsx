@@ -57,8 +57,13 @@ describe("message box", () => {
 });
 
 describe("footer", () => {
-  it("shows the Anthracite wordmark in the theme's colour", () => {
+  it("shows the college's seal in the theme's colours", () => {
     render(<Footer />);
-    expect(screen.getByRole("img", { name: "Anthracite" }).querySelector("path").getAttribute("fill")).toBe("currentColor");
+    expect(screen.getByRole("img", { name: /College of Information and Communications Technology/ }).className).toBe("cict");
+    expect(screen.getByRole("contentinfo").textContent).toContain("BULSU College of Information and Communications Technology");
+    expect(screen.getByRole("contentinfo").textContent).not.toMatch(/anthracite/i);
+    const css = fs.readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(/\.cict::after \{ background: var\(--primary\)/);
+    for (const f of ["src/cict/gear.webp", "src/cict/lines.webp", "public/email/cict.png", "public/email/anthracite.png"]) expect(fs.existsSync(f), f).toBe(true);   // the last one is still shown by emails already sent
   });
 });

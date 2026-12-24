@@ -118,7 +118,7 @@ function Terms() {
       <p>The portal is kept as accurate and available as is reasonable, but it can be slow, offline or mistaken at times. Nothing in these terms takes away rights that Philippine law gives you.</p>
 
       <h2>Names and logos</h2>
-      <p>The name and seal of Bulacan State University belong to the university. Anthracite is the name and logo of the portal's maker.</p>
+      <p>The names and seals of Bulacan State University and its College of Information and Communications Technology belong to the university.</p>
 
       <h2>Law and contact</h2>
       <p>These terms follow the laws of the Republic of the Philippines. For questions, write to <Mail />. If they change in a way that matters to you, your instructor will tell you.</p>

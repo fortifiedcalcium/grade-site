@@ -62,6 +62,6 @@ export function designEmail(body, values) {
       table('width="100%" bgcolor="#ffffff" style="max-width:600px;border-radius:28px;overflow:hidden;"',
         '<tr><td bgcolor="' + PINK + '">' + pic("siklab-welcome.png", 600, "Your portal is ready.", "width:100%;height:auto;font-size:28px;") + "</td></tr>" +
         '<tr><td class="side" style="padding:28px 32px 8px;' + TEXT + '">' + parts.join("") + "</td></tr>" +
-        '<tr><td class="side" bgcolor="' + PINK + '" style="padding:22px 32px 28px;' + FONT + "font-size:13px;line-height:1.55;color:" + INK + ';">' + pic("anthracite.png", 112, "Anthracite", "margin-bottom:12px;") +
+        '<tr><td class="side" bgcolor="' + PINK + '" style="padding:22px 32px 28px;' + FONT + "font-size:13px;line-height:1.55;color:" + INK + ';">' + pic("cict.png", 96, "BULSU College of Information and Communications Technology", "margin-bottom:12px;") +
         "Run by your instructor. Not an official Bulacan State University website.<br>" + a("/privacy", "Privacy Notice") + " &nbsp;·&nbsp; " + a("/terms", "Terms of Use") + "</td></tr>") + "</td></tr>") + "</body></html>";
 }
