@@ -116,6 +116,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   }, [sync]);
 
   const choose = (questionId, value) => {
+    if (lockdown && count.current >= maxViolations) return;   // over: see `locked`
     const next = { ...answersRef.current, [questionId]: value };
     answersRef.current = next;
     setAnswers(next);
@@ -140,25 +141,41 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     };
   }, [sync, saveSoon]);
 
-  /* why: "button", "warnings" (the limit was reached) or "time" (retried every half second until it gets through) */
-  const submit = useCallback(async (why) => {
-    if (sent.current) return;
+  const locked = lockdown && violations >= maxViolations;   // the limit is reached: nothing can be answered any more
+  const tries = useRef({ last: 0, at: 0, done: false });
+
+  /* why: "button", "warnings" (the limit was reached) or "time" (both are tried again until one gets through). A phone can freeze a
+     submit halfway, so an automatic one no longer waits for a try older than `patience`. A second submit is harmless: the server
+     takes only the first and answers "already submitted" to the rest. */
+  const submit = useCallback(async (why, patience = 10000) => {
+    const t = tries.current;
+    if (t.done || (sent.current && (why === "button" || Date.now() - t.at < patience))) return;
     sent.current = true;
+    const mine = ++t.last;
+    t.at = Date.now();
     dismissDialogs();   // a question or warning still open no longer matters
     setBusy(true);
     setError("");
     clearTimeout(saveTimer.current);
-    try {
-      const result = await api.submit(id, answersRef.current);
+    const finish = (result) => {
+      if (t.done) return;
+      t.done = true;
+      sent.current = true;
       removeDraft(draft);
       onFinished(result, why);
+    };
+    try {
+      finish(await api.submit(id, answersRef.current));
     } catch (e) {
+      if (e && e.code === "P0001") return finish(null);   // an earlier try did arrive, only its answer was lost
+      if (t.done || mine !== t.last) return undefined;    // a newer try is on its way
       sent.current = false;
       setError(errText(e));
       setBusy(false);
-      if (why !== "time") tell({ title: "Your quiz is not submitted yet", text: errText(e) + " Then press Submit quiz.", tone: "danger", slot: "quiz" });
+      if (why === "button") tell({ title: "Your quiz is not submitted yet", text: errText(e) + " Then press Submit quiz.", tone: "danger", slot: "quiz" });
       saveSoon(2000);
     }
+    return undefined;
   }, [api, id, onFinished, draft, saveSoon]);
 
   // the countdown comes from the server's remaining time, so a wrong clock on the student's device changes nothing
@@ -175,7 +192,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   }, [submit]);
 
   const report = useCallback((type, message) => {
-    if (!lockdown || sent.current) return;
+    if (!lockdown || sent.current || count.current >= maxViolations) return;
     const now = Date.now();
     if (now - lastEvent.current < 1500) return;   // blur and visibilitychange fire together: count one
     lastEvent.current = now;
@@ -192,8 +209,14 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   }, [api, id, lockdown, maxViolations]);
 
   useEffect(() => {
-    if (lockdown && violations >= maxViolations) submit("warnings");
-  }, [lockdown, violations, maxViolations, submit]);
+    if (!locked) return undefined;
+    submit("warnings");
+    const t = setInterval(() => submit("warnings"), 2000);
+    const back = () => { if (document.visibilityState === "visible") submit("warnings", 1000); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("online", back);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("online", back); };
+  }, [locked, submit]);
 
   useEffect(() => {
     if (!lockdown) return undefined;
@@ -253,7 +276,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     const send = async () => {
       clearTimeout(timer);
       if (!alive) return;
-      if (away && lockdown && !sent.current && api.leaving && api.leaving(id, answeredRef.current)) {   // at once: a phone is about to pause this page
+      if (away && lockdown && api.leaving && api.leaving(id, answeredRef.current)) {   // at once: a phone is about to pause this page
         turn += 1;
         asked = 0;
         again = false;
@@ -265,12 +288,10 @@ function QuizRun({ session, quizKey, api, onFinished }) {
       if (wait > 0) { again = true; timer = setTimeout(send, wait); return; }
       again = false;
       const mine = ++turn;
-      if (!sent.current) {
-        asked = Date.now();
-        try { await api.status(id, answeredRef.current, lockdown && away); } catch { /* the quiz goes on without it */ }
-        if (mine !== turn) return;   // given up on: a newer one is on its way
-        asked = 0;
-      }
+      asked = Date.now();   // also while the quiz is being submitted: that can take long, and the server ignores it once it is done
+      try { await api.status(id, answeredRef.current, lockdown && away); } catch { /* the quiz goes on without it */ }
+      if (mine !== turn) return;   // given up on: a newer one is on its way
+      asked = 0;
       clearTimeout(timer);
       if (alive && again) timer = setTimeout(send, 0); else if (alive) later();
     };
@@ -340,20 +361,20 @@ function QuizRun({ session, quizKey, api, onFinished }) {
             {q.type === "tf"
               ? [[true, "True"], [false, "False"]].map(([v, label]) => (
                 <label className="inline quiz-opt" key={label}>
-                  <input type="radio" name={"q-" + q.id} checked={answers[q.id] === v} onChange={() => choose(q.id, v)} /> {label}
+                  <input type="radio" name={"q-" + q.id} checked={answers[q.id] === v} disabled={locked} onChange={() => choose(q.id, v)} /> {label}
                 </label>
               ))
               : q.options.map((o) => (
                 <label className="inline quiz-opt" key={o.index}>
-                  <input type="radio" name={"q-" + q.id} checked={answers[q.id] === o.index} onChange={() => choose(q.id, o.index)} /> {o.label}
+                  <input type="radio" name={"q-" + q.id} checked={answers[q.id] === o.index} disabled={locked} onChange={() => choose(q.id, o.index)} /> {o.label}
                 </label>
               ))}
           </div>
         </section>
       ))}
       {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
-      <Busy show={busy} text="Submitting your quiz… Please do not close this page." />
-      <p><button type="button" className="btn cta" onClick={clickSubmit} disabled={busy}><Icon name="check" /> {busy ? "Submitting…" : "Submit quiz"}</button></p>
+      <Busy show={busy || locked} text={locked ? "You reached the warning limit, so your quiz is over. Submitting your answers… Please do not close this page." : "Submitting your quiz… Please do not close this page."} />
+      <p><button type="button" className="btn cta" onClick={clickSubmit} disabled={busy || locked}><Icon name="check" /> {busy ? "Submitting…" : "Submit quiz"}</button></p>
     </div>
   );
 }
@@ -411,14 +432,14 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
   };
 
   const finished = useCallback((r, why) => {
-    const done = { ...r, title: session && session.title };
+    const done = r && { ...r, title: session && session.title };   // null: submitted, but the score did not reach this page
     setResult(done);
     tell({
       title: why === "time" ? "Time is up" : why === "warnings" ? "Your quiz was submitted automatically" : "Quiz submitted",
-      text: (why === "time" ? "Your quiz was submitted with the answers you had.\n\n" : why === "warnings" ? "You reached the limit of " + session.maxViolations + " warning" + (session.maxViolations === 1 ? "" : "s") + ".\n\n" : "") + resultText(done),
-      ...(r.late || why === "warnings" ? { tone: "danger" } : { tone: "ok", siklab: Number(r.points) >= 0.75 * Number(r.total) ? "cheer" : "thumbs" }),   // no cheering at a low score
+      text: (why === "time" ? "Your quiz was submitted with the answers you had.\n\n" : why === "warnings" ? "You reached the limit of " + session.maxViolations + " warning" + (session.maxViolations === 1 ? "" : "s") + ".\n\n" : "") + (done ? resultText(done) : "Your score is in the list of quizzes."),
+      ...(!r || r.late || why === "warnings" ? { tone: "danger" } : { tone: "ok", siklab: Number(r.points) >= 0.75 * Number(r.total) ? "cheer" : "thumbs" }),   // no cheering at a low score
     });
-    setReview(r.review ? { id: session && session.id, items: r.review } : null);
+    setReview(r && r.review ? { id: session && session.id, items: r.review } : null);
     setSession(null);
     load();
     if (onSubmitted) onSubmitted();

@@ -146,7 +146,7 @@ Things to know:
 * The privacy notice (`/privacy`) and terms (`/terms`) are in `src/screens/Legal.jsx`. They describe what the portal really does, so update them when it stores, shares or records something new, and delete sections one year after their semester, as the notice promises.
 * Data Privacy Act (RA 10173): grades are personal data. Keep the Supabase project private, share PINs individually, and delete data when no longer needed.
 * **Live proctoring.** While a quiz is open, the student's page checks in every 5 seconds, and at once when they leave, come back or answer. The instructor's
-  quiz dashboard shows who is on the page, off it or without signal, and how many questions are answered (never which answers). It is the `LIVE STATUS` part of
+  quiz dashboard shows who is on the page, off it, or quiet (away or offline: many phones stop the page as soon as the student leaves, so nothing more arrives), and how many questions are answered (never which answers). It is the `LIVE STATUS` part of
   `supabase/schema.sql`. It uses no camera, microphone or screen recording, and a closed tab or weak internet looks the same as leaving.
 * **Automatic deletion.** Every night the database deletes each section whose semester ended more than a year ago, with its enrollments, quizzes
   and answers, and the students who are in no other section. It cannot be undone. The dates come from the semester's name (1st Semester ends

@@ -37,7 +37,7 @@ function Tile({ icon, label, value, note }) {
 
 const STATUS = {
   away: { icon: "alert", text: "Off the page" },
-  silent: { icon: "hourglass", text: "No signal" },
+  silent: { icon: "hourglass", text: "Away or offline" },
   here: { icon: "eye", text: "On the quiz" },
 };
 
@@ -63,7 +63,7 @@ function Live({ live, open }) {
     <section className="card flush" aria-label="Live proctoring">
       <h2 className="card-title"><Icon name="play" size={20} /> Live proctoring</h2>
       {known && <p className="card-note live-counts" role="status">{["away", "silent", "here"].filter(count).map((s) => <span className="reason" key={s}><Icon name={STATUS[s].icon} size={16} /> <strong>{count(s)}</strong> {STATUS[s].text.toLowerCase()}</span>)}</p>}
-      <p className="muted small card-note">Updates by itself. "No signal" means the quiz page has been quiet for 15 seconds: the student may have left, locked the phone or lost internet. Neither it nor "Off the page" is proof of cheating.</p>
+      <p className="muted small card-note">Updates by itself. "Away or offline" means the quiz page has gone quiet: many phones stop it the moment the student leaves or locks the screen, and lost internet looks the same. Neither it nor "Off the page" is proof of cheating.</p>
       <TableBox label="Quizzes in progress now" className="grid stack">
         <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="eye">Right now</Th><Th icon="check">Answered</Th><Th icon="clock" num>Time left</Th><Th icon="flag" num>Warnings</Th><Th icon="alert">Last warning</Th></tr></thead>
         <tbody>
@@ -72,7 +72,7 @@ function Live({ live, open }) {
             return (
               <tr key={a.quizId + a.key}>
                 <td>{a.name}</td><td data-label="Quiz">{open(a.quizId, a.quiz)}</td>
-                <td data-label="Right now">{!s ? "—" : <span className={"tag" + (a.status === "away" ? " warn" : a.status === "here" ? " here" : "")}><Icon name={s.icon} size={14} /> {s.text}{a.forMs == null ? "" : " " + fmtClock(a.forMs)}</span>}</td>
+                <td data-label="Right now">{!s ? "—" : <span className={"tag" + (a.status === "away" || a.status === "silent" ? " warn" : a.status === "here" ? " here" : "")}><Icon name={s.icon} size={14} /> {s.text}{a.forMs == null ? "" : " " + fmtClock(a.forMs)}</span>}</td>
                 <td data-label="Answered">{a.answered == null ? "—" : <Meter value={a.questions ? (a.answered / a.questions) * 100 : 0} text={a.answered + " / " + a.questions} />}</td>
                 <td className="num" data-label="Time left">{a.leftMs == null ? "no limit" : fmtClock(a.leftMs)}</td>
                 <td className="num" data-label="Warnings">{a.violations}{a.limit ? " / " + a.limit : ""}</td>

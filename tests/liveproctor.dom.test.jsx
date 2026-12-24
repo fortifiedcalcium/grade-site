@@ -30,6 +30,17 @@ describe("live proctoring for the instructor", () => {
     const at = (ago) => buildDashboard({ quizzes, attempts: { "q|k1": attempts["q|k1"] }, students, presence: { "q|k1": { seen: NOW - ago, answered: 1, awaySince: null } }, now: NOW }).live[0].status;
     expect([at(5000), at(11000), at(16000)]).toEqual(["here", "here", "silent"]);
   });
+  it("shows a phone that stopped the page before it could say anything as away, with the time since it was last heard", async () => {
+    // as seen on a real phone: one old warning, then a last check-in "on the page", then nothing
+    const t = Date.now(), row = { quiz_id: "q", key: "k1", seen: new Date(t - 119000).toISOString(), answered: 1, away_since: null };
+    const query = { select: () => query, order: () => query, range: async () => ({ data: [row], error: null }) };
+    const channel = { on: () => channel, subscribe: () => channel };
+    const db = { from: () => query, channel: () => channel, removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
+    const at = { "q|k1": { ...attempts["q|k1"], violations: 1, events: [{ t: t - 143000, type: "left-page" }] } };
+    render(<QuizDashboard db={db} quizzes={quizzes} attempts={at} students={students} onOpenQuiz={() => {}} />);
+    await waitFor(() => expect(document.querySelector(".tag.warn")).toBeTruthy());
+    expect(document.querySelector(".tag.warn").textContent).toMatch(/Away or offline (1:59|2:00)/);
+  });
   it("a warning that arrives only after the student is back does not show them as off the page", () => {
     const at = { "q|k1": { ...attempts["q|k1"], violations: 1, events: [{ t: NOW - 100, type: "left-page" }] } };
     const { live } = buildDashboard({ quizzes, attempts: at, students, presence: { "q|k1": { seen: NOW - 500, answered: 1, awaySince: null } }, now: NOW });
@@ -212,6 +223,18 @@ describe("the student's quiz page checks in", () => {
     expect(api.status.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(api.status.mock.calls.length).toBeLessThanOrEqual(3);
   }, 20000);
+  it("goes on telling the status when the limit is reached and the automatic submit is stuck", async () => {
+    phone();
+    const api = await open({ maxViolations: 1 });
+    api.submit = vi.fn(() => new Promise(() => {}));
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    screenIs("hidden");                                  // the last warning: the quiz submits itself, and the phone freezes that
+    await waitFor(() => expect(api.submit).toHaveBeenCalled());
+    screenIs("visible");
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false), { timeout: 2500 });
+    screenIs("hidden");
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, true), { timeout: 2500 });
+  }, 10000);
   it("whoever touches the quiz is on it", async () => {
     const api = await open();
     vi.spyOn(document, "hasFocus").mockReturnValue(false);

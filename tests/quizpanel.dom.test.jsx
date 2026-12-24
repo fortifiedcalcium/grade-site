@@ -53,6 +53,57 @@ describe("Siklab, the mascot", () => {
   });
 });
 
+describe("at the warning limit the quiz is over", () => {
+  const offline = () => Object.assign(new Error("x"), { code: "timeout" });
+  const reachLimit = async () => {
+    fireEvent(window, new Event("blur"));
+    await answer("Continue quiz");
+    await act(async () => { await new Promise((r) => setTimeout(r, 1600)); });
+    fireEvent(window, new Event("blur"));
+  };
+  it("nothing can be answered any more, and it keeps submitting until it gets through", async () => {
+    const api = setup({ submit: vi.fn().mockRejectedValueOnce(offline()).mockRejectedValueOnce(offline()).mockResolvedValue({ points: 0, total: 1, late: false }) });
+    await begin();
+    await reachLimit();
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(screen.getByLabelText("4").disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("4"));
+    expect(screen.getByLabelText("4").checked).toBe(false);
+    expect(screen.getByRole("button", { name: /submit/i }).disabled).toBe(true);
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(3), { timeout: 6000 });
+    expect(api.submit).toHaveBeenLastCalledWith("qz", {});
+    expect(await answer("OK")).toMatch(/limit of 2 warnings/i);
+    expect(screen.queryByText("2+2?")).toBeNull();
+  }, 15000);
+  it("a submit that the phone froze is sent again as soon as the student is back", async () => {
+    const api = setup({ submit: vi.fn().mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue({ points: 0, total: 1, late: false }) });
+    await begin();
+    await reachLimit();
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(2));
+    await answer("OK");
+    expect(screen.queryByText("2+2?")).toBeNull();
+  }, 15000);
+  it("closes when the first submit did arrive and only its answer was lost", async () => {
+    const api = setup({ submit: vi.fn().mockRejectedValueOnce(offline()).mockRejectedValue(Object.assign(new Error("already submitted"), { code: "P0001" })) });
+    await begin();
+    await reachLimit();
+    await waitFor(() => expect(api.submit).toHaveBeenCalledTimes(2), { timeout: 6000 });
+    expect(await answer("OK")).toMatch(/limit of 2 warnings/i);
+    expect(screen.queryByText("2+2?")).toBeNull();
+  }, 15000);
+  it("reloading the page does not open it again", async () => {
+    const api = setup({ start: vi.fn(async () => ({ ...SESSION, violations: 2 })), submit: vi.fn(() => new Promise(() => {})) });
+    fireEvent.click(await screen.findByRole("button", { name: /start quiz/i }));
+    await answer("Start quiz");
+    await waitFor(() => expect(api.submit).toHaveBeenCalled());
+    expect(screen.getByLabelText("4").disabled).toBe(true);
+  });
+});
+
 describe("student quiz anti-cheat", () => {
   it("lists what counts as cheating before the quiz starts, with the quiz's own warning limit", async () => {
     setup();
