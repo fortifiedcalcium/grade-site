@@ -63,7 +63,7 @@ function Live({ live, open }) {
     <section className="card flush" aria-label="Live proctoring">
       <h2 className="card-title"><Icon name="play" size={20} /> Live proctoring</h2>
       {known && <p className="card-note live-counts" role="status">{["away", "silent", "here"].filter(count).map((s) => <span className="reason" key={s}><Icon name={STATUS[s].icon} size={16} /> <strong>{count(s)}</strong> {STATUS[s].text.toLowerCase()}</span>)}</p>}
-      <p className="muted small card-note">Updates by itself. "Off the page" and "No signal" are not proof of cheating: a call, a locked screen or weak internet looks the same.</p>
+      <p className="muted small card-note">Updates by itself. "No signal" means the quiz page has been quiet for 15 seconds: the student may have left, locked the phone or lost internet. Neither it nor "Off the page" is proof of cheating.</p>
       <TableBox label="Quizzes in progress now" className="grid stack">
         <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="eye">Right now</Th><Th icon="check">Answered</Th><Th icon="clock" num>Time left</Th><Th icon="flag" num>Warnings</Th><Th icon="alert">Last warning</Th></tr></thead>
         <tbody>

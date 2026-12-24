@@ -234,7 +234,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
 
   useEffect(holdForQuiz, []);   // no idle sign-out during a quiz
 
-  // the instructor's live view: checks in every 20 seconds, and at once when the student leaves, comes back or answers
+  // the instructor's live view: checks in every 5 seconds, and at once when the student leaves, comes back or answers
   const answered = questions.filter((q) => answers[q.id] !== undefined).length;
   const answeredRef = useRef(answered);
   answeredRef.current = answered;
@@ -248,7 +248,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
       timer = setTimeout(() => {
         if (away && document.visibilityState === "visible" && document.hasFocus()) away = false;   // the browser missed telling us
         send();
-      }, repeat-- > 0 ? 2500 : 20000);
+      }, repeat-- > 0 ? 2500 : 5000);
     };
     const send = async () => {
       clearTimeout(timer);

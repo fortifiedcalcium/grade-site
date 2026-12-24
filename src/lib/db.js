@@ -53,7 +53,6 @@ const toSections = (rows) => Object.fromEntries((rows || []).map((r) => [r.id, t
 export const KEYS_PER_REQUEST = 50;   // the same limit as get_records in supabase/schema.sql
 
 export function createStudentApi(db) {
-  const beacon = (fn, args) => Boolean(db.beacon && db.beacon(fn, args));   // see supabase.js
   const fetchPublic = async () => {
     const [m, s] = await Promise.all([
       db.from("meta").select("*").eq("id", 1).maybeSingle(),
@@ -137,9 +136,9 @@ export function createStudentApi(db) {
     /* Saves the answers of an open attempt. Resolves to the newest revision stored, or null when the attempt is closed. */
     saveQuizDraft: (key, quizId, answers, rev) => withTimeout(Promise.resolve(db.rpc("save_quiz_answers", { p_key: key, p_quiz: quizId, p_answers: answers, p_rev: rev })).then(unwrap), 10000),
     reviewQuiz: (key, quizId) => withTimeout(Promise.resolve(db.rpc("quiz_review", { p_key: key, p_quiz: quizId })).then(unwrap)),
-    quizEvent: (key, quizId, type) => type === "left-page" && beacon("log_quiz_event", { p_key: key, p_quiz: quizId, p_type: type }) ? Promise.resolve(null) : Promise.resolve(db.rpc("log_quiz_event", { p_key: key, p_quiz: quizId, p_type: type })).then(unwrap).catch(() => null),
-    /* The student is leaving the quiz page. True when the browser took the message; otherwise use quizStatus. */
-    quizLeaving: (key, quizId, answered) => beacon("quiz_status", { p_key: key, p_quiz: quizId, p_answered: answered, p_away: true }),
+    quizEvent: (key, quizId, type) => Promise.resolve(db.rpc("log_quiz_event", { p_key: key, p_quiz: quizId, p_type: type })).then(unwrap).catch(() => null),
+    /* The student is leaving the quiz page. True when the message is on its way; otherwise use quizStatus. */
+    quizLeaving: (key, quizId, answered) => Boolean(db.sendNow && db.sendNow("quiz_status", { p_key: key, p_quiz: quizId, p_answered: answered, p_away: true })),
     /* Tells the instructor's live view the page is still open. A failure is never shown: the quiz goes on without it. */
     quizStatus: (key, quizId, answered, away) => withTimeout(Promise.resolve(db.rpc("quiz_status", { p_key: key, p_quiz: quizId, p_answered: answered, p_away: away })).then(unwrap), 10000).catch(() => null),
 

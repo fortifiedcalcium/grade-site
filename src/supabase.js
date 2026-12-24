@@ -29,11 +29,14 @@ export function getDb() {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: sessionStore },
       global: { fetch: patientFetch },
     });
-    /* Sends a small message without waiting for an answer: the browser takes it over at once and delivers it even when the page is
-       being paused or closed. A normal call first looks up the session, and a phone that is leaving the page stops it there. The body
-       is a plain form and the public key is in the address, because a beacon cannot have headers. */
-    client.beacon = (fn, args) => {
-      try { return navigator.sendBeacon(supabaseConfig.url + "/rest/v1/rpc/" + fn + "?apikey=" + encodeURIComponent(supabaseConfig.anonKey), new URLSearchParams(args)); } catch { return false; }
+    /* Sends a small message at once: a normal call first looks up the session, and a phone that is leaving the page can stop it
+       there. The public key is in the address and the body is a plain form, so the browser need not ask the server's permission first.
+       Not navigator.sendBeacon: some privacy blockers drop it and still answer "sent". */
+    client.sendNow = (fn, args) => {
+      try {
+        fetch(supabaseConfig.url + "/rest/v1/rpc/" + fn + "?apikey=" + encodeURIComponent(supabaseConfig.anonKey), { method: "POST", body: new URLSearchParams(args), keepalive: true }).catch(() => {});
+        return true;
+      } catch { return false; }
     };
   }
   return client;

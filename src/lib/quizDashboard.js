@@ -6,7 +6,7 @@
 import { EVENT_LABEL, questionStats } from "./quiz.js";
 
 const GRACE_MS = 30000;   // the server accepts a submit this long after the limit
-const SILENT_MS = 60000;  // the quiz page checks in every 20 seconds: after three missed ones it counts as disconnected
+const SILENT_MS = 15000;  // the quiz page checks in every 5 seconds. A phone may pause the page before it can say the student left: this silence shows it
 const ORDER = { away: 0, silent: 1, here: 2, unknown: 2 };
 
 /* What a student taking a quiz is doing now, from the last check-in of their page. "unknown": it has not checked in. */
