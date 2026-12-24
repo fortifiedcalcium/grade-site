@@ -63,7 +63,11 @@ body:has(.quiz-run) .photo-cam { display: none; }
 .seal.large { width: 148px; height: 148px; margin: 0 auto; }
 .seal.large > .seal-back { color: var(--t1); }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.logo { width: 64px; height: auto; display: block; }   /* the BulSU seal is a gear with a transparent background: no frame, so its teeth are not cut off */
+/* The BulSU seal in the theme's colours: src/bulsu/gear.webp is its shape and lines.webp its drawing, both used only as masks. */
+.logo { display: block; aspect-ratio: 1; forced-color-adjust: none; }
+.logo::before, .logo::after { content: ""; position: absolute; inset: 0; background: var(--t1); -webkit-mask: url("./bulsu/gear.webp") center / contain no-repeat; mask: url("./bulsu/gear.webp") center / contain no-repeat; }
+.seal.large > .logo::before { background: var(--surface); }
+.logo::after { background: var(--primary); -webkit-mask-image: url("./bulsu/lines.webp"); mask-image: url("./bulsu/lines.webp"); }
 
 /* large faint shapes behind the page. --veil is also checked in tests/themes.test.js: text sits directly on them in places */
 .backdrop { --veil: .5; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
@@ -410,7 +414,7 @@ body:has(.quiz-run) .footer nav { display: none; }
 .legal :is(p, ul):has(+ h2) { margin-bottom: 0; }
 .legal a:not(.btn), .login p a { color: inherit; font-weight: 600; text-underline-offset: 3px; overflow-wrap: anywhere; }
 /* The college's seal in the theme's colours: src/cict/gear.webp is its shape and lines.webp its drawing, both used only as masks. */
-.footer-brand { display: flex; align-items: center; gap: 16px; } .footer-brand p { margin: 0; }
+.footer-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .footer-brand p { margin: 0; }
 .cict { position: relative; flex: none; width: 112px; height: 112px; forced-color-adjust: none; }
 .cict::before, .cict::after { content: ""; position: absolute; inset: 0; background: var(--t1); -webkit-mask: url("./cict/gear.webp") center / contain no-repeat; mask: url("./cict/gear.webp") center / contain no-repeat; }
 .cict::after { background: var(--primary); -webkit-mask-image: url("./cict/lines.webp"); mask-image: url("./cict/lines.webp"); }
@@ -562,7 +566,7 @@ html { scroll-padding-bottom: 90px; } .scroll:has(> .sheet) { scroll-padding: 90
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { flex: none; white-space: nowrap; }
   /* the tabs stay in reach of the thumb */
-  .footer-in { flex-direction: column; align-items: center; text-align: center; } .footer-brand { flex-direction: column; gap: 10px; } .footer-side { text-align: center; } .footer nav { justify-content: center; gap: 0 14px; } .footer nav a { padding: 11px 0; font-size: .85rem; }
+  .footer-in { flex-direction: column; align-items: center; text-align: center; } .footer-brand { align-items: center; } .footer-side { text-align: center; } .footer nav { justify-content: center; gap: 0 14px; } .footer nav a { padding: 11px 0; font-size: .85rem; }
   .carousel .btn { padding: 12px 14px; } .carousel .btn span { display: none; }
   .legal .card { padding: 24px 20px; font-size: 1rem; line-height: 1.65; } .legal h1 { font-size: 1.45rem; } .legal h2 { margin-top: 22px; padding-top: 20px; font-size: 1.08rem; }
   .with-dock:not(:has(.quiz-run)) ~ .footer { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }   /* clear of the tabs fixed at the bottom */

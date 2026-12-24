@@ -1,5 +1,4 @@
 import React from "react";
-import logo from "./logo.js";
 
 /* The wavy badge shape of the design: a circle whose edge goes in and out `waves` times. Decoration only.
    `alive` stacks two of them that turn in opposite directions, so the outline ripples like something breathing (see "movement" in
@@ -43,7 +42,7 @@ export function Seal({ className = "", photo = null }) {
   return (
     <div className={"seal " + className}>
       <Shape alive className="seal-back" />
-      {photo ? <img className="seal-photo" src={photo} alt="" /> : <img className="logo" src={logo} alt="Bulacan State University" />}
+      {photo ? <img className="seal-photo" src={photo} alt="" /> : <span className="logo" role="img" aria-label="Bulacan State University" />}
       <Shape name="clover" className="seal-clover" />
     </div>
   );

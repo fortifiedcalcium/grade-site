@@ -17,15 +17,15 @@ const pick = (name = "me.jpg") => fireEvent.change(screen.getByLabelText("Profil
 describe("student's profile picture", () => {
   it("shows the logo until there is a picture, then the picture", () => {
     const { container, rerender } = render(<ProfilePicture photo={null} onChange={() => {}} />);
-    expect(container.querySelector("img.logo")).toBeTruthy();
+    expect(container.querySelector(".logo")).toBeTruthy();
     rerender(<ProfilePicture photo={PIC} onChange={() => {}} />);
-    expect(container.querySelector("img.logo")).toBeNull();
+    expect(container.querySelector(".logo")).toBeNull();
     expect(container.querySelector("img.seal-photo").getAttribute("src")).toBe(PIC);
   });
   it("is just the logo, with no button, when the database has no pictures", () => {
     render(<ProfilePicture photo={undefined} onChange={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByAltText("Bulacan State University")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Bulacan State University" })).toBeTruthy();
   });
   it("saves only after the student has seen it and agreed", async () => {
     const onChange = vi.fn(async () => {});

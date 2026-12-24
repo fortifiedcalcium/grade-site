@@ -64,6 +64,7 @@ describe("footer", () => {
     expect(screen.getByRole("contentinfo").textContent).not.toMatch(/anthracite/i);
     const css = fs.readFileSync("src/styles.css", "utf8");
     expect(css).toMatch(/\.cict::after \{ background: var\(--primary\)/);
-    for (const f of ["src/cict/gear.webp", "src/cict/lines.webp", "public/email/cict.png", "public/email/anthracite.png"]) expect(fs.existsSync(f), f).toBe(true);   // the last one is still shown by emails already sent
+    expect(css).toMatch(/\.logo::after \{ background: var\(--primary\)/);
+    for (const f of ["src/bulsu/gear.webp", "src/bulsu/lines.webp", "src/cict/gear.webp", "src/cict/lines.webp", "public/email/cict.png", "public/email/anthracite.png"]) expect(fs.existsSync(f), f).toBe(true);   // the last one is still shown by emails already sent
   });
 });
