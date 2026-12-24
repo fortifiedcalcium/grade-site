@@ -278,6 +278,7 @@ export default function StudentPortal() {
     save: (qid, answers, rev) => api.saveQuizDraft(data.key, qid, answers, rev),
     review: (qid) => api.reviewQuiz(data.key, qid),
     event: (qid, type) => api.quizEvent(data.key, qid, type),
+    leaving: (qid, answered) => api.quizLeaving(data.key, qid, answered),
     status: (qid, answered, away) => api.quizStatus(data.key, qid, answered, away),
   }), [api, data && data.key]); // eslint-disable-line react-hooks/exhaustive-deps
 

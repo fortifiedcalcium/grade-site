@@ -244,9 +244,22 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     const LOST_MS = 1000;   // a phone can freeze a request halfway: after this long the next check-in no longer waits for it
     let alive = true, asked = 0, turn = 0, again = false, repeat = 0, timer = null;   // asked: when the unanswered check-in was sent, 0 when there is none
     let away = document.visibilityState === "hidden";
+    const later = () => {
+      timer = setTimeout(() => {
+        if (away && document.visibilityState === "visible" && document.hasFocus()) away = false;   // the browser missed telling us
+        send();
+      }, repeat-- > 0 ? 2500 : 20000);
+    };
     const send = async () => {
       clearTimeout(timer);
       if (!alive) return;
+      if (away && lockdown && !sent.current && api.leaving && api.leaving(id, answeredRef.current)) {   // at once: a phone is about to pause this page
+        turn += 1;
+        asked = 0;
+        again = false;
+        later();
+        return;
+      }
       // one at a time, so "back" does not arrive before "away"
       const wait = asked ? asked + LOST_MS - Date.now() : 0;
       if (wait > 0) { again = true; timer = setTimeout(send, wait); return; }
@@ -254,13 +267,12 @@ function QuizRun({ session, quizKey, api, onFinished }) {
       const mine = ++turn;
       if (!sent.current) {
         asked = Date.now();
-        if (away && document.visibilityState === "visible" && document.hasFocus()) away = false;   // the browser missed telling us
         try { await api.status(id, answeredRef.current, lockdown && away); } catch { /* the quiz goes on without it */ }
         if (mine !== turn) return;   // given up on: a newer one is on its way
         asked = 0;
       }
       clearTimeout(timer);
-      if (alive) timer = setTimeout(send, again ? 0 : repeat-- > 0 ? 2500 : 20000);
+      if (alive && again) timer = setTimeout(send, 0); else if (alive) later();
     };
     checkIn.current = send;
     const touch = !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;

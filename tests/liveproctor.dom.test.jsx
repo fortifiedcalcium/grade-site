@@ -3,7 +3,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 import { buildDashboard } from "../src/lib/quizDashboard.js";
-import { clockOffset } from "../src/lib/db.js";
+import { clockOffset, createStudentApi } from "../src/lib/db.js";
 import QuizDashboard from "../src/screens/teacher/QuizDashboard.jsx";
 import { patientFetch } from "../src/supabase.js";
 import QuizPanel from "../src/screens/QuizPanel.jsx";
@@ -26,12 +26,10 @@ describe("live proctoring for the instructor", () => {
     expect(live.map((a) => [a.name, a.status, a.answered])).toEqual([["Ben", "away", 1], ["Cy", "silent", 0], ["Ana", "here", 2], ["Dee", "unknown", null]]);
     expect(live[0]).toMatchObject({ forMs: 45000, last: { what: "left the page" } });
   });
-  it("a recorded leave counts even when the page could not check in any more, until it checks in again", () => {
-    const at = { "q|k1": { ...attempts["q|k1"], violations: 1, events: [{ t: NOW - 3000, type: "left-page" }] } };
-    const one = (p) => buildDashboard({ quizzes, attempts: at, students, presence: { "q|k1": p }, now: NOW }).live[0];
-    expect(one({ seen: NOW - 10000, answered: 1, awaySince: null })).toMatchObject({ status: "away", forMs: 3000 });
-    expect(one({ seen: NOW - 90000, answered: 1, awaySince: null })).toMatchObject({ status: "away" });
-    expect(one({ seen: NOW - 1000, answered: 1, awaySince: null })).toMatchObject({ status: "here" });
+  it("a warning that arrives only after the student is back does not show them as off the page", () => {
+    const at = { "q|k1": { ...attempts["q|k1"], violations: 1, events: [{ t: NOW - 100, type: "left-page" }] } };
+    const { live } = buildDashboard({ quizzes, attempts: at, students, presence: { "q|k1": { seen: NOW - 500, answered: 1, awaySince: null } }, now: NOW });
+    expect(live[0]).toMatchObject({ status: "here", last: { what: "left the page" } });
   });
   it("shows a change the moment the database sends it", async () => {
     let change;
@@ -171,6 +169,42 @@ describe("the student's quiz page checks in", () => {
     expect(server).toBe(true);
     await waitFor(() => expect(server).toBe(false), { timeout: 4000 });
   }, 15000);
+  it("leaving is handed to the browser at once, before the phone can pause the page, even behind a stuck check-in", async () => {
+    phone();
+    const api = await open();
+    api.leaving = vi.fn(() => true);
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    api.status.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent(window, new Event("online"));           // a check-in that never finishes
+    api.status.mockClear();
+    screenIs("hidden");
+    expect(api.leaving).toHaveBeenCalledWith("q", 0);   // no waiting at all
+    expect(api.status).not.toHaveBeenCalled();          // so nothing old is left to arrive after the return
+    screenIs("visible");
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false));
+  });
+  it("leaving goes out as one small message with the student's key in the body, and the usual way when the browser cannot", async () => {
+    const beacon = vi.fn(() => true), rpc = vi.fn(async () => ({ data: 1, error: null }));
+    const api = createStudentApi({ beacon, rpc });
+    expect(api.quizLeaving("KEY", "q", 3)).toBe(true);
+    expect(beacon).toHaveBeenCalledWith("quiz_status", { p_key: "KEY", p_quiz: "q", p_answered: 3, p_away: true });
+    await api.quizEvent("KEY", "q", "left-page");
+    expect(beacon).toHaveBeenLastCalledWith("log_quiz_event", { p_key: "KEY", p_quiz: "q", p_type: "left-page" });
+    expect(rpc).not.toHaveBeenCalled();                 // never twice: a warning would count double
+    beacon.mockReturnValue(false);
+    expect(api.quizLeaving("KEY", "q", 3)).toBe(false);
+    await api.quizEvent("KEY", "q", "left-page");
+    await api.quizEvent("KEY", "q", "paste");
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(createStudentApi({ rpc }).quizLeaving("KEY", "q", 3)).toBe(false);
+  });
+  it("believes the leaving itself, even when the browser still claims the focus at that moment", async () => {
+    const api = await open();
+    api.leaving = vi.fn(() => true);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    fireEvent(window, new Event("blur"));
+    expect(api.leaving).toHaveBeenCalledWith("q", 0);
+  });
   it("whoever touches the quiz is on it", async () => {
     const api = await open();
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
