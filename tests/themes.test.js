@@ -21,7 +21,7 @@ const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - 
 const PAIRS = [
   ...["bg", "surface", "t1", "t2", "t3", "t4"].map((b) => ["ink", b, 4.5]),
   ["muted", "bg", 4.5], ["muted", "surface", 4.5], ["primary", "surface", 4.5], ["primary", "bg", 4.5],
-  ["on-primary", "primary", 4.5], ["on-cta", "cta", 4.5], ["field", "surface", 3], ["primary", "t1", 3],
+  ["on-primary", "primary", 4.5], ["on-cta", "cta", 4.5], ["field", "surface", 3], ...["t1", "t2", "t3", "t4"].map((b) => ["primary", b, 4.5]),   // titles, labels and buttons (--title)
   ["on-danger", "danger", 4.5], ["bad-ink", "bad-soft", 4.5], ["ok-ink", "ok-soft", 4.5],
   ["on-perf", "pass", 4.5], ["on-perf", "borderline", 4.5], ["on-perf", "fail", 4.5],
 ];
@@ -55,4 +55,10 @@ describe.each(PALETTES.map((p) => p.id))("%s theme", (id) => {
     }
     expect(low).toEqual([]);
   });
+});
+
+it("the title colour never overrides a part that has its own, such as white text on the dark Final columns", () => {
+  const styles = fs.readFileSync("src/styles.css", "utf8");
+  expect(styles).toMatch(/^:where\(h1, h2, h3, label, thead th,[^{]*\{ color: var\(--title\); \}/m);   // :where has no weight; :is would take the weight of its strongest part
+  expect(styles).toMatch(/\.sheet thead th\.final-col \{ background: var\(--primary\); color: var\(--on-primary\); \}/);
 });
