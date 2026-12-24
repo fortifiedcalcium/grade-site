@@ -242,7 +242,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   useEffect(() => {
     if (!api.status) return undefined;
     const LOST_MS = 3000;   // a phone can freeze a request halfway: after this long the next check-in no longer waits for it
-    let alive = true, asked = 0, turn = 0, again = false, timer = null;   // asked: when the unanswered check-in was sent, 0 when there is none
+    let alive = true, asked = 0, turn = 0, again = false, repeat = 0, timer = null;   // asked: when the unanswered check-in was sent, 0 when there is none
     let away = document.visibilityState === "hidden";
     const send = async () => {
       clearTimeout(timer);
@@ -260,11 +260,11 @@ function QuizRun({ session, quizKey, api, onFinished }) {
         asked = 0;
       }
       clearTimeout(timer);
-      if (alive) timer = setTimeout(send, again ? 0 : 20000);
+      if (alive) timer = setTimeout(send, again ? 0 : repeat-- > 0 ? 2500 : 20000);
     };
     checkIn.current = send;
     const touch = !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-    const is = (value) => () => { away = value(); send(); };
+    const is = (value) => () => { away = value(); repeat = 3; send(); };   // told again a few times: a phone can deliver an old "away" after "back"
     // phones often do not say that the page has the focus again: there, a page that is on the screen counts as open
     const left = is(() => true), back = is(() => false), seen = is(() => document.visibilityState === "hidden" || (!touch && !document.hasFocus()));
     const used = () => { if (away) back(); };   // whoever touches or types in the quiz is on it

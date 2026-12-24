@@ -237,7 +237,7 @@ const MAX_SCOPED = 50;       // more changed rows than this and the whole table 
    arriving close together share one read. The reads run one at a time, so a late answer cannot overwrite a newer one. A slow
    refresh is a safety net in case realtime is off or the connection drops; it is skipped while the page is in the background.
    Returns a function that stops listening. */
-export function listen(db, path, onValueCb, onError) {
+export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
   const src = SOURCES[path];
   let rows = new Map();
   let alive = true;
@@ -301,7 +301,7 @@ export function listen(db, path, onValueCb, onError) {
     if (typeof document !== "undefined" && document.hidden) return;
     full = true;
     flush();
-  }, POLL_MS);
+  }, pollMs);
   return () => {
     alive = false;
     clearInterval(poll);

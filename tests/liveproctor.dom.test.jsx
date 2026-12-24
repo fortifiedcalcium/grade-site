@@ -48,6 +48,27 @@ describe("live proctoring for the instructor", () => {
     unmount();
     expect(db.removeChannel).toHaveBeenCalled();
   });
+  it("follows every leave and return within seconds even when no live update ever arrives", async () => {
+    vi.useFakeTimers();
+    try {
+      const row = { quiz_id: "q", key: "k1", seen: new Date().toISOString(), answered: 1, away_since: null };
+      const query = { select: () => query, order: () => query, range: async () => ({ data: [{ ...row, seen: new Date().toISOString() }], error: null }) };
+      const channel = { on: () => channel, subscribe: () => channel };   // silent
+      const db = { from: () => query, channel: () => channel, removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
+      render(<QuizDashboard db={db} quizzes={quizzes} attempts={{ "q|k1": attempts["q|k1"] }} students={students} onOpenQuiz={() => {}} />);
+      const text = () => screen.getByRole("region", { name: "Live proctoring" }).textContent;
+      const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      await pass(100);
+      for (let n = 0; n < 3; n++) {
+        row.away_since = new Date().toISOString();
+        await pass(5500);
+        expect(text()).toMatch(/1 off the page/);
+        row.away_since = null;
+        await pass(5500);
+        expect(text()).toMatch(/1 on the quiz/);
+      }
+    } finally { vi.useRealTimers(); }
+  });
   it("still lists who is taking a quiz when the database does not have the live part yet", async () => {
     const query = { select: () => query, order: () => query, range: async () => ({ data: null, error: new Error("no table") }) };
     const channel = { on: () => channel, subscribe: () => channel };
@@ -113,6 +134,21 @@ describe("the student's quiz page checks in", () => {
     }
     const told = api.status.mock.calls.map((c) => c[2]);
     expect(told.filter((v, i) => v !== told[i - 1])).toEqual([true, false, true, false, true, false]);
+  }, 15000);
+  it("a leave that a frozen phone delivers late, after the return, is put right within seconds", async () => {
+    phone();
+    const api = await open();
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    let server, release;
+    api.status.mockImplementation(async (_q, _n, away) => { server = away; return true; });
+    api.status.mockImplementationOnce((_q, _n, away) => new Promise((done) => { release = () => { server = away; done(true); }; }));
+    screenIs("hidden");
+    await act(async () => { await new Promise((r) => setTimeout(r, 3200)); });
+    screenIs("visible");
+    await waitFor(() => expect(server).toBe(false));
+    release();                       // the old "away" gets through only now
+    expect(server).toBe(true);
+    await waitFor(() => expect(server).toBe(false), { timeout: 4000 });
   }, 15000);
   it("whoever touches the quiz is on it", async () => {
     const api = await open();
