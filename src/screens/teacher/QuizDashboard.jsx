@@ -50,7 +50,7 @@ function usePresence(db, on) {
     if (!on || !db || !db.channel) return undefined;
     let alive = true;
     clockOffset(db).then((ms) => { if (alive) setOffset(ms); });
-    const stop = listen(db, "presence", setPresence, () => {}, 4000);   // read often too: a status that is 30 seconds old is wrong
+    const stop = listen(db, "presence", setPresence, () => {}, 1500);   // read often too, in case live updates are slow or missing: the rows are few and tiny
     return () => { alive = false; stop(); };
   }, [db, on]);
   return { presence, offset };

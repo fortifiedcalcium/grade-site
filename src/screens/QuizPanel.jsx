@@ -241,7 +241,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   const checkIn = useRef(() => {});
   useEffect(() => {
     if (!api.status) return undefined;
-    const LOST_MS = 3000;   // a phone can freeze a request halfway: after this long the next check-in no longer waits for it
+    const LOST_MS = 1000;   // a phone can freeze a request halfway: after this long the next check-in no longer waits for it
     let alive = true, asked = 0, turn = 0, again = false, repeat = 0, timer = null;   // asked: when the unanswered check-in was sent, 0 when there is none
     let away = document.visibilityState === "hidden";
     const send = async () => {

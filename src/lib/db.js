@@ -249,9 +249,12 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
   const emit = () => alive && onValueCb(src.shape(rows));
 
   const orderBy = Array.isArray(src.pk) ? src.pk : [src.pk];
+  let patches = [];
   const readAll = async () => {
+    patches = [];
     const data = await readPages(() => db.from(src.table).select(src.select || "*"), orderBy);
     rows = new Map(data.map((r) => [pkOf(r), r]));
+    patches.forEach((apply) => apply());   // what changed while the read was on its way is newer than the read
   };
   const readScoped = async (values) => {
     const data = await readPages(() => db.from(src.table).select(src.select || "*").in(src.scope, values), orderBy);
@@ -289,8 +292,9 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
   let channel = db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
   channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
     if (src.reload) return changed(p.eventType === "DELETE" ? p.old : p.new);
-    if (p.eventType === "DELETE") rows.delete(pkOf(p.old));
-    else rows.set(pkOf(p.new), p.new);
+    const apply = () => { if (p.eventType === "DELETE") rows.delete(pkOf(p.old)); else rows.set(pkOf(p.new), p.new); };
+    if (running) patches.push(apply);
+    apply();
     emit();
   });
   (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });

@@ -48,6 +48,27 @@ describe("live proctoring for the instructor", () => {
     unmount();
     expect(db.removeChannel).toHaveBeenCalled();
   });
+  it("a slow read that began before a live update does not bring the old status back", async () => {
+    vi.useFakeTimers();
+    try {
+      let change, slow = null;
+      const row = (away) => ({ quiz_id: "q", key: "k1", seen: new Date().toISOString(), answered: 1, away_since: away ? new Date().toISOString() : null });
+      const query = { select: () => query, order: () => query, range: () => { const data = [row(false)]; return slow ? new Promise((r) => { slow = () => r({ data, error: null }); }) : Promise.resolve({ data, error: null }); } };
+      const channel = { on: (_e, _f, cb) => { change = cb; return channel; }, subscribe: () => channel };
+      const db = { from: () => query, channel: () => channel, removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
+      render(<QuizDashboard db={db} quizzes={quizzes} attempts={{ "q|k1": attempts["q|k1"] }} students={students} onOpenQuiz={() => {}} />);
+      const text = () => screen.getByRole("region", { name: "Live proctoring" }).textContent;
+      const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      await pass(100);
+      slow = () => {};
+      await pass(1600);                                                   // a backup read is on its way, with "on the quiz" in it
+      act(() => change({ eventType: "UPDATE", new: row(true) }));
+      expect(text()).toMatch(/1 off the page/);
+      slow();
+      await pass(100);
+      expect(text()).toMatch(/1 off the page/);
+    } finally { vi.useRealTimers(); }
+  });
   it("follows every leave and return within seconds even when no live update ever arrives", async () => {
     vi.useFakeTimers();
     try {
@@ -61,10 +82,10 @@ describe("live proctoring for the instructor", () => {
       await pass(100);
       for (let n = 0; n < 3; n++) {
         row.away_since = new Date().toISOString();
-        await pass(5500);
+        await pass(1700);
         expect(text()).toMatch(/1 off the page/);
         row.away_since = null;
-        await pass(5500);
+        await pass(1700);
         expect(text()).toMatch(/1 on the quiz/);
       }
     } finally { vi.useRealTimers(); }
@@ -143,7 +164,7 @@ describe("the student's quiz page checks in", () => {
     api.status.mockImplementation(async (_q, _n, away) => { server = away; return true; });
     api.status.mockImplementationOnce((_q, _n, away) => new Promise((done) => { release = () => { server = away; done(true); }; }));
     screenIs("hidden");
-    await act(async () => { await new Promise((r) => setTimeout(r, 3200)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
     screenIs("visible");
     await waitFor(() => expect(server).toBe(false));
     release();                       // the old "away" gets through only now
@@ -164,7 +185,7 @@ describe("the student's quiz page checks in", () => {
     api.status.mockImplementationOnce(() => new Promise(() => {}));   // never answers
     fireEvent(window, new Event("blur"));
     fireEvent(window, new Event("focus"));
-    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false), { timeout: 5000 });
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false), { timeout: 1300 });
   }, 10000);
   it("never says a student left when the quiz does not watch for it", async () => {
     const api = await open({ lockdown: false });
