@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 import QuizPanel from "../src/screens/QuizPanel.jsx";
 import { Dialogs } from "../src/Dialog.jsx";
@@ -51,6 +51,61 @@ describe("Siklab, the mascot", () => {
     await screen.findByText(/after the time limit/i, { selector: ".dialog p" });
     expect(mascot()).toBeNull();
   });
+});
+
+describe("one leave is one warning", () => {
+  const wait = (ms) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const screenIs = (v) => { vi.spyOn(document, "visibilityState", "get").mockReturnValue(v); fireEvent(document, new Event("visibilitychange")); };
+  const phone = () => { window.matchMedia = (q) => ({ matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {} }); };
+  const blur = () => fireEvent(window, new Event("blur"));
+  const focus = () => fireEvent(window, new Event("focus"));
+  const start = async () => { const api = setup({ start: vi.fn(async () => ({ ...SESSION, maxViolations: 9 })) }); await begin(); return api; };
+  afterEach(() => { vi.restoreAllMocks(); delete window.matchMedia; });
+  it("the app switcher first, another app a while later", async () => {
+    phone();
+    const api = await start();
+    blur();
+    await wait(1700);
+    screenIs("hidden");
+    expect(api.event).toHaveBeenCalledTimes(1);
+    screenIs("visible");
+    expect(api.event).toHaveBeenCalledTimes(1);
+  });
+  it("a stray blur while a phone brings the page back", async () => {
+    phone();
+    const api = await start();
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    screenIs("hidden");
+    await wait(1700);
+    screenIs("visible");
+    blur();
+    await wait(1700);
+    fireEvent.pointerDown(document.body);
+    expect(api.event).toHaveBeenCalledTimes(1);
+  });
+  it("but leaving again after coming back is a second one", async () => {
+    phone();
+    const api = await start();
+    screenIs("hidden");
+    await wait(1700);
+    screenIs("visible");
+    await wait(1700);
+    screenIs("hidden");
+    expect(api.event).toHaveBeenCalledTimes(2);
+  });
+  it("and on a computer, a quick look at the quiz does not hide the next leave", async () => {
+    const api = await start();
+    const has = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    blur();
+    await wait(1700);
+    has.mockReturnValue(true);
+    focus();
+    has.mockReturnValue(false);
+    blur();
+    await waitFor(() => expect(api.event).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await wait(1700);
+    expect(api.event).toHaveBeenCalledTimes(2);
+  }, 10000);
 });
 
 describe("at the warning limit the quiz is over", () => {

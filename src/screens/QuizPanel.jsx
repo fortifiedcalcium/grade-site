@@ -82,6 +82,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   const deadline = useRef(session.remainingMs == null ? null : Date.now() + session.remainingMs);
   const sent = useRef(false);
   const lastEvent = useRef(0);
+  const presence = useRef({ gone: false, backAt: 0 });   // for counting one leave once
   const answersRef = useRef(answers);
   answersRef.current = answers;
 
@@ -220,8 +221,27 @@ function QuizRun({ session, quizKey, api, onFinished }) {
 
   useEffect(() => {
     if (!lockdown) return undefined;
-    const away = () => report("left-page", "You left the quiz page. This was recorded.");
-    const onVis = () => { if (document.visibilityState === "hidden") away(); };
+    /* One leave is one warning, however many events the browser sends for it: a phone says "blur" when the app switcher opens and
+       "hidden" only when another app is chosen. Nothing more is counted until the student is back. */
+    const touch = !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const SETTLE_MS = 1500;
+    const was = presence.current;   // kept outside: this effect may run again while the student is away
+    let check = null;
+    const away = () => { clearTimeout(check); if (was.gone) return; was.gone = true; report("left-page", "You left the quiz page. This was recorded."); };
+    const back = (e) => {
+      if (e.type === "focus" && e.target.nodeType) return;   // only a box on the page taking the focus, like the warning itself
+      if (was.gone && document.visibilityState === "visible") { was.gone = false; was.backAt = Date.now(); }
+    };
+    const onBlur = () => {
+      if (was.gone) return;
+      if (Date.now() - was.backAt >= SETTLE_MS) { away(); return; }
+      // a stray blur is common while the page comes back; on a computer, look again in a moment whether the student really left
+      clearTimeout(check);
+      if (!touch) check = setTimeout(() => { if (!document.hasFocus()) away(); }, SETTLE_MS);
+    };
+    const onVis = (e) => { if (document.visibilityState === "hidden") away(); else back(e); };
+    const returns = ["focus", "pageshow", "pointerdown", "keydown", "click"];   // whoever uses the page is on it (a screen reader only clicks)
+    returns.forEach((name) => window.addEventListener(name, back, true));
     const block = (type, message) => (e) => { e.preventDefault(); report(type, message); };
     const onCopy = block("copy", "Copying is not allowed during the quiz. This was recorded.");
     const onCut = block("cut", "Cutting is not allowed during the quiz. This was recorded.");
@@ -232,7 +252,7 @@ function QuizRun({ session, quizKey, api, onFinished }) {
       if (e.key === "PrintScreen") report("screenshot-key", "Screenshots are not allowed during the quiz. This was recorded.");
     };
     document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("blur", away);
+    window.addEventListener("blur", onBlur);
     document.addEventListener("copy", onCopy);
     document.addEventListener("cut", onCut);
     document.addEventListener("paste", onPaste);
@@ -240,7 +260,9 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("blur", away);
+      window.removeEventListener("blur", onBlur);
+      returns.forEach((name) => window.removeEventListener(name, back, true));
+      clearTimeout(check);
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("cut", onCut);
       document.removeEventListener("paste", onPaste);
