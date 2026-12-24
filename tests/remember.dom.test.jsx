@@ -12,7 +12,7 @@ import StudentPortal from "../src/screens/StudentPortal.jsx";
 import TeacherApp from "../src/screens/teacher/TeacherApp.jsx";
 
 const data = { key: "SECRETKEY", record: { id: "S1", name: "Ana", sec: "a", s: {} }, section: { name: "A", scheme: { categories: [], scale: [], passEquiv: 3 } }, meta: {}, others: [] };
-beforeEach(() => { cleanup(); localStorage.clear(); localStorage.setItem("get-started-seen", "1"); login.mockReset().mockResolvedValue(data); signInWithPassword.mockReset().mockResolvedValue({ data: {}, error: null }); });
+beforeEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); localStorage.setItem("get-started-seen", "1"); login.mockReset().mockResolvedValue(data); signInWithPassword.mockReset().mockResolvedValue({ data: {}, error: null }); });
 
 const number = () => screen.getByLabelText(/student number/i, { selector: "input:not([type=checkbox])" });
 const tick = () => screen.getByRole("checkbox", { name: "Remember me" });
@@ -34,8 +34,10 @@ describe("remember me", () => {
     fill(" S1 ");
     fireEvent.click(tick());
     await send();
-    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/PIN777|SECRETKEY/);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/PIN777/);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/SECRETKEY/);   // only this tab has the key, see studentsession.dom.test.jsx
     cleanup();
+    sessionStorage.clear();   // the tab was closed
     render(<StudentPortal />);
     expect(number().value).toBe("S1");
     expect(tick().checked).toBe(true);

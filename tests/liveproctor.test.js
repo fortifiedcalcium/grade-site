@@ -47,6 +47,10 @@ describe("live quiz status in the database", () => {
     expect(left).toBeTruthy();
     await status("k1", 1, true);
     expect((await rows())[0].away_since).toEqual(left);
+    await status("k1", 1, false);
+    await pg.exec("reset role"); await pg.query("select pg_sleep(0.05)");
+    await status("k1", 1, true);
+    expect((await rows())[0].away_since.getTime()).toBeGreaterThan(left.getTime());   // leaving again counts from the second time
     await status("k1", 999999, false);
     expect((await rows())[0]).toMatchObject({ away_since: null, answered: 1000 });
   });

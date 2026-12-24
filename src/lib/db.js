@@ -97,6 +97,17 @@ export function createStudentApi(db) {
         })()
       ),
 
+    /* Opens the records of a student who was already signed in, from the keys kept by lib/studentSession.js. */
+    restore: (keys, key) =>
+      withTimeout(
+        (async () => {
+          const [{ meta, sections }, found] = await Promise.all([fetchPublic(), fetchRecords(keys)]);
+          if (!found.length) throw Object.assign(new Error("no match"), { code: "nomatch" });
+          const entries = found.map((rec) => ({ key: rec.key, record: rec, section: sections[rec.sec] || null }));
+          return { ...(entries.find((e) => e.key === key) || entries[0]), meta, others: entries };
+        })()
+      ),
+
     /* Marks the grade as acknowledged. Resolves to the time in ms; rejects if the key matches nothing. */
     acknowledge: (key) =>
       withTimeout(

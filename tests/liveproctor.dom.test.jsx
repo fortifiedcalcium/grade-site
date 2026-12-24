@@ -5,6 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-libra
 import { buildDashboard } from "../src/lib/quizDashboard.js";
 import { clockOffset } from "../src/lib/db.js";
 import QuizDashboard from "../src/screens/teacher/QuizDashboard.jsx";
+import { patientFetch } from "../src/supabase.js";
 import QuizPanel from "../src/screens/QuizPanel.jsx";
 import { Dialogs } from "../src/Dialog.jsx";
 import { answer } from "./helpers/dialog.js";
@@ -24,6 +25,13 @@ describe("live proctoring for the instructor", () => {
     const { live } = buildDashboard({ quizzes, attempts, students, presence, now: NOW });
     expect(live.map((a) => [a.name, a.status, a.answered])).toEqual([["Ben", "away", 1], ["Cy", "silent", 0], ["Ana", "here", 2], ["Dee", "unknown", null]]);
     expect(live[0]).toMatchObject({ forMs: 45000, last: { what: "left the page" } });
+  });
+  it("a recorded leave counts even when the page could not check in any more, until it checks in again", () => {
+    const at = { "q|k1": { ...attempts["q|k1"], violations: 1, events: [{ t: NOW - 3000, type: "left-page" }] } };
+    const one = (p) => buildDashboard({ quizzes, attempts: at, students, presence: { "q|k1": p }, now: NOW }).live[0];
+    expect(one({ seen: NOW - 10000, answered: 1, awaySince: null })).toMatchObject({ status: "away", forMs: 3000 });
+    expect(one({ seen: NOW - 90000, answered: 1, awaySince: null })).toMatchObject({ status: "away" });
+    expect(one({ seen: NOW - 1000, answered: 1, awaySince: null })).toMatchObject({ status: "here" });
   });
   it("shows a change the moment the database sends it", async () => {
     let change;
@@ -76,11 +84,65 @@ describe("the student's quiz page checks in", () => {
     fireEvent(window, new Event("focus"));
     await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 1, false));
   });
+  const screenIs = (v) => { vi.spyOn(document, "visibilityState", "get").mockReturnValue(v); fireEvent(document, new Event("visibilitychange")); };
+  const phone = () => { window.matchMedia = (q) => ({ matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {} }); };
+  afterEach(() => { delete window.matchMedia; });
+  it("a phone that comes back is on the quiz again, even when the browser never says it has the focus", async () => {
+    phone();
+    const api = await open();
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    screenIs("hidden");
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, true));
+    screenIs("visible");
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false));
+  });
+  it("every leave and every return is told, not only the first, with the warnings on the screen", async () => {
+    phone();
+    const api = await open({ maxViolations: 9 });
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    api.status.mockClear();
+    for (let n = 1; n <= 3; n++) {
+      screenIs("hidden");
+      await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, true));
+      screenIs("visible");
+      await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false));
+      await screen.findByText("Warning " + n + " of 9");
+      await answer("Continue quiz");
+      await act(async () => { await new Promise((r) => setTimeout(r, 1600)); });   // warnings closer together than 1.5 seconds count once
+    }
+    const told = api.status.mock.calls.map((c) => c[2]);
+    expect(told.filter((v, i) => v !== told[i - 1])).toEqual([true, false, true, false, true, false]);
+  }, 15000);
+  it("whoever touches the quiz is on it", async () => {
+    const api = await open();
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    fireEvent(window, new Event("blur"));
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, true));
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false));
+  });
+  it("a check-in the phone froze halfway does not hold up the next one", async () => {
+    const api = await open();
+    await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+    api.status.mockImplementationOnce(() => new Promise(() => {}));   // never answers
+    fireEvent(window, new Event("blur"));
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(api.status).toHaveBeenLastCalledWith("q", 0, false), { timeout: 5000 });
+  }, 10000);
   it("never says a student left when the quiz does not watch for it", async () => {
     const api = await open({ lockdown: false });
     fireEvent(window, new Event("blur"));
     await waitFor(() => expect(api.status.mock.calls.length).toBeGreaterThan(1));
     expect(api.status.mock.calls.every((c) => c[2] === false)).toBe(true);
+  });
+  it("reports about leaving are finished by the browser after the page is hidden; nothing else changes", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => null);
+    try {
+      for (const f of ["quiz_status", "log_quiz_event", "submit_quiz"]) await patientFetch("https://x.test/rest/v1/rpc/" + f, { method: "POST" });
+      expect(globalThis.fetch.mock.calls.map((c) => c[1].keepalive)).toEqual([true, true, undefined]);
+    } finally { globalThis.fetch = real; }
   });
   it("goes on normally when checking in fails, and says in the rules what is shared", async () => {
     const api = await open();

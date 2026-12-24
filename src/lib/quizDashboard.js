@@ -10,9 +10,11 @@ const SILENT_MS = 60000;  // the quiz page checks in every 20 seconds: after thr
 const ORDER = { away: 0, silent: 1, here: 2, unknown: 2 };
 
 /* What a student taking a quiz is doing now, from the last check-in of their page. "unknown": it has not checked in. */
-function statusOf(p, now) {
+function statusOf(p, last, now) {
   if (!p) return { status: "unknown", forMs: null };
-  if (p.awaySince) return { status: "away", forMs: Math.max(0, now - p.awaySince) };
+  // a phone may record the warning and then freeze the page before it can check in
+  const left = p.awaySince || (last && last.type === "left-page" && last.t > p.seen ? last.t : null);
+  if (left) return { status: "away", forMs: Math.max(0, now - left) };
   if (now - p.seen > SILENT_MS) return { status: "silent", forMs: now - p.seen };
   return { status: "here", forMs: null };
 }
@@ -40,7 +42,7 @@ export function buildDashboard({ quizzes, attempts, students, presence = {}, now
         inProgress++;
         const seen = presence[id + "|" + a.key];
         const last = (a.events || []).at(-1);
-        live.push({ ...statusOf(seen, now), answered: seen ? seen.answered : null, questions: (q.questions || []).length, last: last ? { t: last.t, what: EVENT_LABEL[last.type] || last.type } : null, quizId: id, quiz: q.title, key: a.key, name: names.get(a.key), started: a.started, leftMs: ends == null ? null : Math.max(0, ends - now), violations: a.violations, limit: q.lockdown ? q.maxViolations : null });
+        live.push({ ...statusOf(seen, last, now), answered: seen ? seen.answered : null, questions: (q.questions || []).length, last: last ? { t: last.t, what: EVENT_LABEL[last.type] || last.type } : null, quizId: id, quiz: q.title, key: a.key, name: names.get(a.key), started: a.started, leftMs: ends == null ? null : Math.max(0, ends - now), violations: a.violations, limit: q.lockdown ? q.maxViolations : null });
       }
       const atLimit = q.lockdown && a.violations >= q.maxViolations;
       if (a.violations > 0) flagged++;

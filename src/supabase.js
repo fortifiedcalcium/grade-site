@@ -16,6 +16,10 @@ const sessionStore = {
   removeItem: (k) => { try { window.sessionStorage.removeItem(k); } catch { /* storage blocked */ } },
 };
 
+/* What a quiz reports while the student is leaving the page: `keepalive` lets the browser finish sending it after the page is hidden. */
+const LEAVING = /\/rpc\/(quiz_status|log_quiz_event)$/;
+export const patientFetch = (url, options) => fetch(url, LEAVING.test(String(url)) ? { ...options, keepalive: true } : options);
+
 let client = null;
 
 /* One shared client: database calls, realtime and auth all go through it. */
@@ -23,6 +27,7 @@ export function getDb() {
   if (!client) {
     client = createClient(supabaseConfig.url, supabaseConfig.anonKey, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: sessionStore },
+      global: { fetch: patientFetch },
     });
   }
   return client;

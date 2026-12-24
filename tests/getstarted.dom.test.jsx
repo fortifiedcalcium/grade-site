@@ -8,7 +8,7 @@ vi.mock("../src/supabase.js", () => ({ isConfigured: true, getDb: () => ({}), ge
 vi.mock("../src/lib/db.js", async (real) => ({ ...(await real()), createStudentApi: () => ({ login: async () => data, photo: async () => null, quizzes: async () => [] }) }));
 
 let StudentPortal;
-beforeEach(async () => {
+beforeEach(async () => { sessionStorage.clear();   // each test is a new tab
   cleanup();
   localStorage.clear();
   vi.resetModules();

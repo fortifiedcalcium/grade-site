@@ -6,6 +6,7 @@ import { ask, dismissDialogs, tell } from "../Dialog.jsx";
 import { answerLabel, fmtClock, presentQuestions } from "../lib/quiz.js";
 import { fmtNum } from "../lib/util.js";
 import { draftName, readDraft, removeDraft, restoreDraft, writeDraft } from "../lib/quizDraft.js";
+import { holdForQuiz } from "../lib/studentSession.js";
 
 const ERR = {
   timeout: "The connection timed out. Check your internet and try again.",
@@ -231,6 +232,8 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
+  useEffect(holdForQuiz, []);   // no idle sign-out during a quiz
+
   // the instructor's live view: checks in every 20 seconds, and at once when the student leaves, comes back or answers
   const answered = questions.filter((q) => answers[q.id] !== undefined).length;
   const answeredRef = useRef(answered);
@@ -238,25 +241,34 @@ function QuizRun({ session, quizKey, api, onFinished }) {
   const checkIn = useRef(() => {});
   useEffect(() => {
     if (!api.status) return undefined;
-    let alive = true, sending = false, again = false, timer = null;
+    const LOST_MS = 3000;   // a phone can freeze a request halfway: after this long the next check-in no longer waits for it
+    let alive = true, asked = 0, turn = 0, again = false, timer = null;   // asked: when the unanswered check-in was sent, 0 when there is none
     let away = document.visibilityState === "hidden";
     const send = async () => {
       clearTimeout(timer);
       if (!alive) return;
-      if (sending) { again = true; return; }   // one at a time, so "back" can never arrive before "away"
+      // one at a time, so "back" does not arrive before "away"
+      const wait = asked ? asked + LOST_MS - Date.now() : 0;
+      if (wait > 0) { again = true; timer = setTimeout(send, wait); return; }
+      again = false;
+      const mine = ++turn;
       if (!sent.current) {
-        sending = true;
-        again = false;
+        asked = Date.now();
         if (away && document.visibilityState === "visible" && document.hasFocus()) away = false;   // the browser missed telling us
         try { await api.status(id, answeredRef.current, lockdown && away); } catch { /* the quiz goes on without it */ }
-        sending = false;
+        if (mine !== turn) return;   // given up on: a newer one is on its way
+        asked = 0;
       }
+      clearTimeout(timer);
       if (alive) timer = setTimeout(send, again ? 0 : 20000);
     };
     checkIn.current = send;
+    const touch = !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     const is = (value) => () => { away = value(); send(); };
-    const left = is(() => true), back = is(() => false), seen = is(() => document.visibilityState === "hidden" || !document.hasFocus());
-    const events = [[window, "blur", left], [window, "pagehide", left], [window, "focus", back], [window, "online", send], [document, "visibilitychange", seen]];
+    // phones often do not say that the page has the focus again: there, a page that is on the screen counts as open
+    const left = is(() => true), back = is(() => false), seen = is(() => document.visibilityState === "hidden" || (!touch && !document.hasFocus()));
+    const used = () => { if (away) back(); };   // whoever touches or types in the quiz is on it
+    const events = [[window, "blur", left], [window, "pagehide", left], [window, "pageshow", seen], [window, "focus", back], [window, "online", send], [window, "pointerdown", used], [window, "keydown", used], [document, "visibilitychange", seen]];
     events.forEach(([on, name, fn]) => on.addEventListener(name, fn));
     send();
     return () => { alive = false; clearTimeout(timer); events.forEach(([on, name, fn]) => on.removeEventListener(name, fn)); };

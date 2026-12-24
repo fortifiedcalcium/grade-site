@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Icon from "../Icon.jsx";
 import TableBox from "../TableBox.jsx";
 import { Tab, TabPanel, Tabs } from "../Tabs.jsx";
 import Icon3D from "../Icon3D.jsx";
-import Siklab, { Empty } from "../Siklab.jsx";
+import Siklab, { Empty, Loading } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { Badge, Seal } from "../Shape.jsx";
 import ProfilePicture from "./ProfilePicture.jsx";
-import { ask, tellFailed } from "../Dialog.jsx";
+import { ask, dismissDialogs, tellFailed } from "../Dialog.jsx";
 import GetStarted, { tourSeen } from "../GetStarted.jsx";
 import { getDb } from "../supabase.js";
 import { createStudentApi } from "../lib/db.js";
@@ -15,6 +15,7 @@ import { computeGrade, hasValue, inRecordOrder, isNum, usableScale } from "../li
 import { fmt2, fmtNum, fmtDate } from "../lib/util.js";
 import { studentNo } from "../lib/keys.js";
 import { termOf } from "../lib/terms.js";
+import { clearSession, readSession, saveSession, watchIdle } from "../lib/studentSession.js";
 import ShareGrade from "./ShareGrade.jsx";
 import QuizPanel from "./QuizPanel.jsx";
 import RememberMe, { remember, remembered } from "../RememberMe.jsx";
@@ -200,6 +201,9 @@ export default function StudentPortal() {
   const [what, setWhat] = useState("Please wait…");   // what the wait box says
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
+  const [saved] = useState(readSession);                                // signed in before a refresh
+  const [back, setBack] = useState(saved ? "loading" : "");             // "loading", "failed" (no connection) or "" (done)
+  const [startTab, setStartTab] = useState(saved && saved.quiz ? "quizzes" : "summary");   // refreshed during a quiz: back to it
   const [photo, setPhoto] = useState(undefined);   // see ProfilePicture; it belongs to the student, so it is the same in every section
   const photoKey = data && data.key;
   const [tour, setTour] = useState(false);
@@ -212,6 +216,22 @@ export default function StudentPortal() {
     return () => { alive = false; };
   }, [api, photoKey]);
 
+  const restore = useCallback(async () => {
+    setBack("loading");
+    try {
+      setData(await api.restore(saved.keys, saved.key));
+      setBack("");
+    } catch (e) {
+      if (e.code !== "nomatch") return setBack("failed");   // the sign-in is still good: only the connection is not
+      clearSession();
+      setError("Please sign in again. Your PIN or your section may have changed.");
+      setBack("");
+    }
+    return undefined;
+  }, [api, saved]);
+  useEffect(() => { if (saved) restore(); }, [restore, saved]);
+  useEffect(() => { if (data) saveSession(data.key, data.others && data.others.length ? data.others.map((o) => o.key) : [data.key]); }, [data]);
+
   const run = async (fn, label = "Please wait…") => {
     setWhat(label);
     setBusy(true);
@@ -222,7 +242,7 @@ export default function StudentPortal() {
       const why = ERRORS[e.code] || "Something went wrong. Please try again.";
       setError(why);
       if (data) tellFailed("That did not work", { message: why });   // on the sign-in card the message is right above the button
-      if (e.code === "nomatch" && data) setData(null);
+      if (e.code === "nomatch" && data) { clearSession(); setData(null); }
     } finally {
       setBusy(false);
     }
@@ -237,12 +257,19 @@ export default function StudentPortal() {
   // a student in several sections: keep the list for the switcher, and refresh this section's entry in it
   const keepOthers = (next) => ({ ...next, others: ((data && data.others) || []).map((o) => (o.key === next.key ? { ...o, record: next.record, section: next.section } : o)) });
 
-  const logout = () => {
+  const logout = useCallback((why) => {
+    clearSession();
     setData(null);
+    setBack("");
+    setStartTab("summary");
     setPin("");
     if (!keep) setId("");
-    setError("");
-  };
+    setError(typeof why === "string" ? why : "");
+  }, [keep]);
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    return watchIdle(() => { dismissDialogs(); logout("You were signed out after 30 minutes without activity."); });
+  }, [signedIn, logout]);
 
   const quizApi = useMemo(() => data && ({
     list: () => api.quizzes(data.key),
@@ -260,7 +287,7 @@ export default function StudentPortal() {
         <Busy show={busy} text={what} />
         {tour && <GetStarted onClose={() => setTour(false)} />}
         {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
-        <GradeView data={data} busy={busy}
+        <GradeView data={data} busy={busy} initialTab={startTab}
           onRefresh={() => run(async () => keepOthers(await api.refresh(data.key)), "Refreshing your grades…")}
           onSwitch={(key) => run(async () => keepOthers(await api.refresh(key)), "Loading that class…")}
           onAcknowledge={() => run(async () => { await api.acknowledge(data.key); return keepOthers(await api.refresh(data.key)); }, "Saving your acknowledgment…")}
@@ -269,6 +296,20 @@ export default function StudentPortal() {
           onQuizSubmitted={() => run(async () => keepOthers(await api.refresh(data.key)), "Updating your grades…")}
           onLogout={logout} />
       </>
+    );
+  }
+
+  if (back === "loading") return <main className="shell narrow"><Loading>Opening your grades…</Loading></main>;
+  if (back === "failed") {
+    return (
+      <main className="shell narrow">
+        <section className="card login">
+          <h1>No connection</h1>
+          <p role="alert">You are still signed in, but your grades could not be opened. Check your internet and try again.</p>
+          <button type="button" className="btn primary" onClick={restore}><Icon name="refresh" /> Try again</button>
+          <button type="button" className="btn" onClick={logout}><Icon name="logout" /> Sign out</button>
+        </section>
+      </main>
     );
   }
 

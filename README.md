@@ -76,6 +76,7 @@ on their device; nothing is stored or posted by the portal. Their picture is lef
 
 A short tour (`src/GetStarted.jsx`) opens the first time a student signs in on a device; they can open it again from the sign-in page or the Summary tab.
 
+**Refreshing** does not sign a student out: `src/lib/studentSession.js` keeps the record's key (never the PIN) in that browser tab until Sign out, the tab closing, or 30 minutes without activity.
 **Remember me** on the sign-in pages (`src/RememberMe.jsx`) keeps only the student number or the instructor's email on the device, never a PIN or password.
 
 Students can add their own picture by pressing the logo in their header; it then shows there instead of the logo. It is cropped to a

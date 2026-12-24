@@ -58,7 +58,7 @@ function Privacy() {
       <p>Your instructor can delete a section earlier, or keep it a little longer while a grade question or an incomplete grade is still open. A section that was changed recently is also kept until it has not been used for 30 days.</p>
 
       <h2>What stays on your device</h2>
-      <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour. If you tick "Remember me", it also keeps your student number, but never your PIN; sign in without the tick to remove it. It keeps a copy of your answers while a quiz is open so you do not lose them. The portal has no advertising or tracking cookies.</p>
+      <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour. If you tick "Remember me", it also keeps your student number, but never your PIN; sign in without the tick to remove it. It keeps a copy of your answers while a quiz is open so you do not lose them. While you are signed in, this browser tab also holds the private key that opens your record, but not your PIN, so a refresh does not sign you out. It is removed when you press Sign out, when you close the tab, or after 30 minutes without activity (a quiz in progress counts as activity). Some browsers can reopen a tab you closed, so on a shared device always press Sign out. The portal has no advertising or tracking cookies.</p>
 
       <h2 id="your-rights">Your data rights</h2>
       <p>Under the Data Privacy Act, you have the right to:</p>
