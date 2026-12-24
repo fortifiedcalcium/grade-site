@@ -12,9 +12,12 @@ export function Running({ size = 120 }) {
   return <span className="runner" aria-hidden="true"><span className="siklab" data-pose="run" style={{ width: size, height: size }} /></span>;
 }
 
-/* A page or part of one that is still being fetched. Shown at once: an animation that reveals it later may never start on a page with nothing else on it. */
-export function Loading({ children = "Loading…" }) {
-  return <div className="loading" role="status"><Running /><p>{children}</p></div>;
+/* A page that is still being fetched: the same box over a blurred page as Busy.jsx. Shown at once: an animation that reveals it later may
+   never start on a page with nothing else on it. It is drawn in place, not in <body>, because the built page has it before any script runs.
+   inline: for one part of a page that can already be used, without the box. */
+export function Loading({ children = "Loading…", inline }) {
+  if (inline) return <div className="loading" role="status"><Running /><p>{children}</p></div>;
+  return <div className="busy-overlay" role="status"><div className="busy-box"><Running /><p className="busy-text">{children}</p></div></div>;
 }
 
 /* A page or list with nothing in it yet. more: what to do about it, such as a button. */

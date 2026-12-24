@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
-import { Empty, Loading } from "../Siklab.jsx";
+import { Empty } from "../Siklab.jsx";
 import Busy from "../Busy.jsx";
 import { ask, dismissDialogs, tell } from "../Dialog.jsx";
 import { answerLabel, fmtClock, presentQuestions } from "../lib/quiz.js";
@@ -479,7 +479,7 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
 
   return (
     <>
-      <Busy show={busy} text={busyText} />
+      <Busy show={busy || (list == null && !error)} text={busy ? busyText : "Loading quizzes…"} />
       {result && (
         <section className="card" role="status">
           <h2><Icon name="check" size={20} /> Quiz submitted</h2>
@@ -488,7 +488,6 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
         </section>
       )}
       {error && <p className="error" role="alert"><Icon name="alert" /> {error}</p>}
-      {list == null && !error && <Loading>Loading quizzes…</Loading>}
       {list && list.length === 0 && <Empty>There are no quizzes for your section right now.</Empty>}
       {(list || []).map((q) => (
         <section className="card" key={q.id}>

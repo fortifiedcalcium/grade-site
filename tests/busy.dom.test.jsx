@@ -5,6 +5,7 @@ import { render, screen, cleanup, act } from "@testing-library/react";
 import { STEPS } from "../src/siklab/poses.js";
 import fs from "node:fs";
 import Busy, { useBusy } from "../src/Busy.jsx";
+import { Loading } from "../src/Siklab.jsx";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -47,6 +48,24 @@ describe("wait box", () => {
     act(() => { vi.advanceTimersByTime(300); });
     expect(document.activeElement).toBe(button);
     button.remove();
+  });
+});
+
+describe("a page that is opening", () => {
+  it("shows the same box at once, over the whole page", () => {
+    render(<Loading>Opening your grades…</Loading>);
+    const box = screen.getByRole("status");
+    expect(box.className).toBe("busy-overlay");
+    expect(box.querySelector(".busy-box").textContent).toBe("Opening your grades…");
+  });
+  it("covers nothing when only one part of the page is loading, or when loading failed", () => {
+    render(<Loading inline>Loading data…</Loading>);
+    expect(screen.getByRole("status").className).toBe("loading");
+    expect(document.querySelector(".busy-overlay")).toBeNull();
+    expect(fs.readFileSync("src/screens/teacher/TeacherApp.jsx", "utf8")).toContain("<Loading inline={!!error || slow}>");   // the error and Sign out stay within reach
+  });
+  it("blurs the page behind it", () => {
+    expect(fs.readFileSync("src/styles.css", "utf8")).toMatch(/\.busy-overlay \{[^}]*backdrop-filter: blur\(/);
   });
 });
 

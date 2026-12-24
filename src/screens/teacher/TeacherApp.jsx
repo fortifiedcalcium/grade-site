@@ -180,8 +180,8 @@ export function Dashboard({ user, initialTab = "grades" }) {
       <TabPanel id={tab} className="tab-body">
       {error && <div className="banner" role="alert"><Icon name="alert" /> {error}</div>}
       {!loading && tab !== "settings" && <RetentionWarning db={db} sections={mine} onOpen={() => setTab("settings")} />}
-      {loading ? (
-        <Loading>Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</Loading>
+      {loading ? (   /* when it fails or drags on, the box gives way: the error and Sign out must be within reach */
+        <Loading inline={!!error || slow}>Loading data…{slow && " This is taking longer than usual. Check your connection, then reload the page."}</Loading>
       ) : tab === "grades" ? (
         <GradesTab {...ctx} goImport={() => setTab("import")} />
       ) : tab === "pins" ? (
