@@ -6,6 +6,7 @@ import Icon3D from "../../Icon3D.jsx";
 import { Badge } from "../../Shape.jsx";
 import { buildDashboard } from "../../lib/quizDashboard.js";
 import { fmtClock } from "../../lib/quiz.js";
+import { clockOffset, listen } from "../../lib/db.js";
 
 const pct = (v) => (v == null ? "—" : Math.round(v) + "%");
 
@@ -34,15 +35,68 @@ function Tile({ icon, label, value, note }) {
   );
 }
 
-export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz }) {
+const STATUS = {
+  away: { icon: "alert", text: "Off the page" },
+  silent: { icon: "hourglass", text: "No signal" },
+  here: { icon: "eye", text: "On the quiz" },
+};
+
+/* What the open quiz pages report, live. Listens only while someone is taking a quiz. Stays empty when the database does not have
+   the LIVE STATUS part of supabase/schema.sql yet: the rest of the dashboard works without it. */
+function usePresence(db, on) {
+  const [presence, setPresence] = useState({});
+  const [offset, setOffset] = useState(0);
+  useEffect(() => {
+    if (!on || !db || !db.channel) return undefined;
+    let alive = true;
+    clockOffset(db).then((ms) => { if (alive) setOffset(ms); });
+    const stop = listen(db, "presence", setPresence, () => {});
+    return () => { alive = false; stop(); };
+  }, [db, on]);
+  return { presence, offset };
+}
+
+function Live({ live, open }) {
+  const count = (status) => live.filter((a) => a.status === status).length;
+  const known = live.some((a) => a.status !== "unknown");
+  return (
+    <section className="card flush" aria-label="Live proctoring">
+      <h2 className="card-title"><Icon name="play" size={20} /> Live proctoring</h2>
+      {known && <p className="card-note live-counts" role="status">{["away", "silent", "here"].filter(count).map((s) => <span className="reason" key={s}><Icon name={STATUS[s].icon} size={16} /> <strong>{count(s)}</strong> {STATUS[s].text.toLowerCase()}</span>)}</p>}
+      <p className="muted small card-note">Updates by itself. "Off the page" and "No signal" are not proof of cheating: a call, a locked screen or weak internet looks the same.</p>
+      <TableBox label="Quizzes in progress now" className="grid stack">
+        <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="eye">Right now</Th><Th icon="check">Answered</Th><Th icon="clock" num>Time left</Th><Th icon="flag" num>Warnings</Th><Th icon="alert">Last warning</Th></tr></thead>
+        <tbody>
+          {live.map((a) => {
+            const s = STATUS[a.status];
+            return (
+              <tr key={a.quizId + a.key}>
+                <td>{a.name}</td><td data-label="Quiz">{open(a.quizId, a.quiz)}</td>
+                <td data-label="Right now">{!s ? "—" : <span className={"tag" + (a.status === "away" ? " warn" : a.status === "here" ? " here" : "")}><Icon name={s.icon} size={14} /> {s.text}{a.forMs == null ? "" : " " + fmtClock(a.forMs)}</span>}</td>
+                <td data-label="Answered">{a.answered == null ? "—" : <Meter value={a.questions ? (a.answered / a.questions) * 100 : 0} text={a.answered + " / " + a.questions} />}</td>
+                <td className="num" data-label="Time left">{a.leftMs == null ? "no limit" : fmtClock(a.leftMs)}</td>
+                <td className="num" data-label="Warnings">{a.violations}{a.limit ? " / " + a.limit : ""}</td>
+                <td data-label="Last warning">{a.last ? a.last.what + ", " + new Date(a.last.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </TableBox>
+    </section>
+  );
+}
+
+export default function QuizDashboard({ db, quizzes, attempts, students, onOpenQuiz }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 5000);   // keeps "time left" moving between database updates
+    const t = setInterval(() => setNow(Date.now()), 2000);   // keeps "time left" moving between database updates
     return () => clearInterval(t);
   }, []);
+  const ids = new Set(quizzes.map(([id]) => id));
+  const { presence, offset } = usePresence(db, Object.values(attempts || {}).some((a) => !a.submitted && ids.has(a.quizId)));
   // a submit or a new attempt arrives with new data: measure it against the current time
-  useEffect(() => { setNow(Date.now()); }, [attempts, quizzes]);
-  const d = buildDashboard({ quizzes, attempts, students, now });
+  useEffect(() => { setNow(Date.now()); }, [attempts, quizzes, presence]);
+  const d = buildDashboard({ quizzes, attempts, students, presence, now: now + offset });
   const t = d.totals;
   const open = (id, title) => <button type="button" className="linklike" onClick={() => onOpenQuiz(id)}>{title || "Untitled quiz"}</button>;
 
@@ -62,23 +116,7 @@ export default function QuizDashboard({ quizzes, attempts, students, onOpenQuiz 
       </div>
       </div>
 
-      {d.live.length > 0 && (
-        <section className="card flush" aria-label="In progress now">
-          <h2 className="card-title"><Icon name="play" size={20} /> In progress now</h2>
-          <TableBox label="Quizzes in progress now">
-              <thead><tr><Th icon="user">Student</Th><Th icon="quiz">Quiz</Th><Th icon="clock" num>Time left</Th><Th icon="flag" num>Warnings</Th></tr></thead>
-              <tbody>
-                {d.live.map((a) => (
-                  <tr key={a.quizId + a.key}>
-                    <td>{a.name}</td><td>{open(a.quizId, a.quiz)}</td>
-                    <td className="num">{a.leftMs == null ? "no limit" : fmtClock(a.leftMs)}</td>
-                    <td className="num">{a.violations}{a.limit ? " / " + a.limit : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableBox>
-        </section>
-      )}
+      {d.live.length > 0 && <Live live={d.live} open={open} />}
 
       <section className="card flush" aria-label="Quizzes at a glance">
         <h2 className="card-title"><Icon name="summary" size={20} /> Quizzes at a glance</h2>

@@ -6,7 +6,7 @@ import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy, { useBusy } from "../../Busy.jsx";
 import QuizDashboard from "./QuizDashboard.jsx";
 import { SectionPicker, useSectionPicker } from "../../lib/sectionPicker.jsx";
-import { QUIZ_TEMPLATE_ROWS, blankQuestion, blankQuiz, newQuizId, parseQuizRows, questionStats, quizProblems, reviewAttempt, totalPoints } from "../../lib/quiz.js";
+import { EVENT_LABEL, QUIZ_TEMPLATE_ROWS, blankQuestion, blankQuiz, newQuizId, parseQuizRows, questionStats, quizProblems, reviewAttempt, totalPoints } from "../../lib/quiz.js";
 import { deleteQuiz, resetQuizAttempt, saveQuiz } from "../../lib/db.js";
 import { studentNo } from "../../lib/keys.js";
 import { csvCell, downloadText, fmtNum } from "../../lib/util.js";
@@ -14,7 +14,6 @@ import { orderedCategories } from "../../lib/grading.js";
 import { sheetsFromWorkbook } from "../../lib/importer.js";
 import { parseQuizDocx } from "../../lib/quizdoc.js";
 
-const EVENT_LABEL = { "left-page": "left the page", copy: "copied", cut: "cut", paste: "pasted", "screenshot-key": "pressed PrintScreen" };
 const when = (t) => (t ? new Date(t).toLocaleString() : "");
 
 function QuestionEditor({ q, n, onChange, onRemove, onMove }) {
@@ -284,7 +283,7 @@ export default function QuizzesTab({ db, sections, quizzes, attempts, records })
         <button type="button" className="btn primary" disabled={!secId || !!draft} onClick={() => { setDraft({ id: newQuizId(), quiz: blankQuiz(secId) }); setView("manage"); }}><Icon name="plus" /> New quiz</button>
       </div>
       {Object.keys(sections).length === 0 && <Empty>No sections yet. Add one in Settings first.</Empty>}
-      {view === "dashboard" && secId && <QuizDashboard key={secId} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}
+      {view === "dashboard" && secId && <QuizDashboard key={secId} db={db} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}
       {/* kept on the page while hidden, so switching views never throws away unsaved edits */}
       <div hidden={view !== "manage"}>
         {draft && draft.quiz.sec === secId && (

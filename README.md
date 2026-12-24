@@ -144,6 +144,9 @@ Things to know:
 * Accessibility: text size, contrast, font and movement options are behind the person icon in the display settings, the round button at the lower right of every page (`src/DisplayOptions.jsx`). Give every new input and table a name (`src/TableBox.jsx`), and never signal something by color alone.
 * The privacy notice (`/privacy`) and terms (`/terms`) are in `src/screens/Legal.jsx`. They describe what the portal really does, so update them when it stores, shares or records something new, and delete sections one year after their semester, as the notice promises.
 * Data Privacy Act (RA 10173): grades are personal data. Keep the Supabase project private, share PINs individually, and delete data when no longer needed.
+* **Live proctoring.** While a quiz is open, the student's page checks in every 20 seconds, and at once when they leave, come back or answer. The instructor's
+  quiz dashboard shows who is on the page, off it or without signal, and how many questions are answered (never which answers). It is the `LIVE STATUS` part of
+  `supabase/schema.sql`. It uses no camera, microphone or screen recording, and a closed tab or weak internet looks the same as leaving.
 * **Automatic deletion.** Every night the database deletes each section whose semester ended more than a year ago, with its enrollments, quizzes
   and answers, and the students who are in no other section. It cannot be undone. The dates come from the semester's name (1st Semester ends
   January 31, 2nd July 31, Summer August 31); other names are never deleted, and a section changed in the last 30 days waits. **Settings** shows

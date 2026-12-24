@@ -126,6 +126,8 @@ export function createStudentApi(db) {
     saveQuizDraft: (key, quizId, answers, rev) => withTimeout(Promise.resolve(db.rpc("save_quiz_answers", { p_key: key, p_quiz: quizId, p_answers: answers, p_rev: rev })).then(unwrap), 10000),
     reviewQuiz: (key, quizId) => withTimeout(Promise.resolve(db.rpc("quiz_review", { p_key: key, p_quiz: quizId })).then(unwrap)),
     quizEvent: (key, quizId, type) => Promise.resolve(db.rpc("log_quiz_event", { p_key: key, p_quiz: quizId, p_type: type })).then(unwrap).catch(() => null),
+    /* Tells the instructor's live view the page is still open. A failure is never shown: the quiz goes on without it. */
+    quizStatus: (key, quizId, answered, away) => withTimeout(Promise.resolve(db.rpc("quiz_status", { p_key: key, p_quiz: quizId, p_answered: answered, p_away: away })).then(unwrap), 10000).catch(() => null),
 
     refresh: (key) =>
       withTimeout(
@@ -193,6 +195,10 @@ SOURCES.attempts = {
     points: r.points == null ? null : Number(r.points), total: r.total == null ? null : Number(r.total),
     violations: r.violations || 0, events: r.events || [], late: Boolean(r.late), answers: r.answers || null,
   }])),
+};
+SOURCES.presence = {
+  table: "quiz_presence", pk: ["quiz_id", "key"],
+  shape: (rows) => Object.fromEntries([...rows.values()].map((r) => [r.quiz_id + "|" + r.key, { seen: ms(r.seen), answered: r.answered || 0, awaySince: ms(r.away_since) }])),
 };
 
 /* The API returns no more than 1000 rows to one request (Supabase's default), and says nothing when it cuts a list short, so a long
@@ -297,6 +303,15 @@ export function listen(db, path, onValueCb, onError) {
    for every change. Returns a function that stops listening. */
 export function listenEnrollments(db, onRoster, onRecords, onError) {
   return listen(db, "enrollments", (v) => { onRoster(v.roster); onRecords(v.records); }, onError);
+}
+
+/* How far ahead of this computer the server's clock is, in ms (0 when it cannot be asked). */
+export async function clockOffset(db) {
+  try {
+    const asked = Date.now();
+    const server = Number(unwrap(await db.rpc("server_time")));
+    return server ? server - (asked + Date.now()) / 2 : 0;
+  } catch { return 0; }
 }
 
 export async function isTeacher(db, user) {

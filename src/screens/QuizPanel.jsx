@@ -45,6 +45,7 @@ function QuizRules({ maxViolations, open }) {
       <ul className="small">
         <li>Things that happen within 1.5 seconds of each other count once.</li>
         <li>Your instructor sees each warning and the time it happened.</li>
+        <li>While the quiz is open, your instructor can also see live whether you are connected and on this page, and how many questions you have answered.</li>
         <li>Closing or reloading the page does not stop the timer or clear your warnings.</li>
         <li>Your answers are saved as you go: if the page closes, sign in again and press Resume quiz.</li>
         <li>If your submit arrives after the time limit, only the answers that were saved online in time are graded: answers shown as "Saved on this device only" do not count.</li>
@@ -230,11 +231,46 @@ function QuizRun({ session, quizKey, api, onFinished }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, []);
 
+  // the instructor's live view: checks in every 20 seconds, and at once when the student leaves, comes back or answers
+  const answered = questions.filter((q) => answers[q.id] !== undefined).length;
+  const answeredRef = useRef(answered);
+  answeredRef.current = answered;
+  const checkIn = useRef(() => {});
+  useEffect(() => {
+    if (!api.status) return undefined;
+    let alive = true, sending = false, again = false, timer = null;
+    let away = document.visibilityState === "hidden";
+    const send = async () => {
+      clearTimeout(timer);
+      if (!alive) return;
+      if (sending) { again = true; return; }   // one at a time, so "back" can never arrive before "away"
+      if (!sent.current) {
+        sending = true;
+        again = false;
+        if (away && document.visibilityState === "visible" && document.hasFocus()) away = false;   // the browser missed telling us
+        try { await api.status(id, answeredRef.current, lockdown && away); } catch { /* the quiz goes on without it */ }
+        sending = false;
+      }
+      if (alive) timer = setTimeout(send, again ? 0 : 20000);
+    };
+    checkIn.current = send;
+    const is = (value) => () => { away = value(); send(); };
+    const left = is(() => true), back = is(() => false), seen = is(() => document.visibilityState === "hidden" || !document.hasFocus());
+    const events = [[window, "blur", left], [window, "pagehide", left], [window, "focus", back], [window, "online", send], [document, "visibilitychange", seen]];
+    events.forEach(([on, name, fn]) => on.addEventListener(name, fn));
+    send();
+    return () => { alive = false; clearTimeout(timer); events.forEach(([on, name, fn]) => on.removeEventListener(name, fn)); };
+  }, [api, id, lockdown]);
+  useEffect(() => {
+    const t = setTimeout(() => checkIn.current(), 1000);   // several quick answers are one check-in
+    return () => clearTimeout(t);
+  }, [answered]);
+
   // answers saved nowhere at all is too important to stay hidden
   const unsafe = saveState === "device" && !deviceOk.current;
   useEffect(() => { if (unsafe) setBarOpen(true); }, [unsafe]);
 
-  const unanswered = questions.filter((q) => answers[q.id] === undefined).length;
+  const unanswered = questions.length - answered;
   const clickSubmit = async () => {
     if (unanswered && !(await ask({ title: unanswered + " question" + (unanswered === 1 ? " is" : "s are") + " unanswered", text: "Submit anyway? You cannot change your answers afterwards.", confirm: "Submit anyway", cancel: "Go back", tone: "danger" }))) return;
     submit("button");

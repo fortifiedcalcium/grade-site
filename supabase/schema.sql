@@ -8,6 +8,7 @@
 --   student_photos  a student's own profile picture (optional)          (that student by key; instructors, for their own students)
 --   enrollments   one student in one section: PIN, secret key, scores, acknowledgment   (instructors, own sections)
 --   quizzes, quiz_attempts, meta, admins
+--   quiz_presence   who is connected to an open quiz right now      (instructors, own sections; removed on submit)
 --   retention_log   which sections were deleted automatically, one year after their semester (no student data)
 -- A database set up with the older layout (roster + records) is converted in place by the migration block below; the old
 -- tables are kept as roster_old and records_old, and sections.data as sections.legacy_data, so nothing is lost.
@@ -749,6 +750,66 @@ revoke execute on function public.save_quiz_answers(text, text, jsonb, bigint), 
 grant execute on function public.save_quiz_answers(text, text, jsonb, bigint), public.quiz_review(text, text), public.get_quizzes(text), public.start_quiz(text, text), public.log_quiz_event(text, text, text),
   public.submit_quiz(text, text, jsonb) to anon, authenticated;
 grant execute on function public.reset_quiz_attempt(text, text), public.clear_quiz_attempts(text) to authenticated;
+
+-- BEGIN LIVE STATUS (this part can be run on its own in a database that already has the rest)
+-- ---------------------------------------------------------------- live proctoring: who is connected during a quiz
+-- One small row per open attempt: when the page last checked in, how many questions are answered (never which answers) and since
+-- when the student has been off the page. It is apart from quiz_attempts so that a class checking in every few seconds does not
+-- make the instructor's screen read every attempt again. The row is removed when the quiz is submitted.
+create table if not exists public.quiz_presence (
+  quiz_id    text not null,
+  key        text not null,
+  seen       timestamptz not null default now(),
+  answered   int not null default 0,
+  away_since timestamptz,                                -- null while the student is on the quiz page
+  primary key (quiz_id, key),
+  foreign key (quiz_id, key) references public.quiz_attempts (quiz_id, key) on delete cascade on update cascade
+);
+alter table public.quiz_presence enable row level security;
+revoke all on public.quiz_presence from anon, authenticated;
+grant select on public.quiz_presence to authenticated;
+drop policy if exists presence_read on public.quiz_presence;
+create policy presence_read on public.quiz_presence for select to authenticated using (public.can_manage_quiz(quiz_id));
+
+-- The quiz page checks in. False when there is no open attempt; it never changes the answers, the warnings, the score or the clock.
+create or replace function public.quiz_status(p_key text, p_quiz text, p_answered int, p_away boolean) returns boolean
+  language plpgsql security definer set search_path = public as $$
+begin
+  -- `for share`: a check-in arriving while the attempt is being submitted waits, then sees it is closed
+  perform 1 from public.quiz_attempts where quiz_id = p_quiz and key = p_key and submitted is null for share;
+  if not found then return false; end if;
+  insert into public.quiz_presence as p (quiz_id, key, answered, away_since)
+    values (p_quiz, p_key, least(greatest(coalesce(p_answered, 0), 0), 1000), case when p_away then now() end)
+  on conflict (quiz_id, key) do update set seen = now(), answered = excluded.answered,
+    away_since = case when p_away then coalesce(p.away_since, now()) end;
+  return true;
+end $$;
+
+create or replace function public.end_quiz_presence() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.quiz_presence where quiz_id = new.quiz_id and key = new.key;
+  return null;
+end $$;
+drop trigger if exists quiz_presence_end on public.quiz_attempts;
+create trigger quiz_presence_end after update of submitted on public.quiz_attempts
+  for each row when (new.submitted is not null) execute function public.end_quiz_presence();
+
+-- The server's time in ms, so a wrong clock on the instructor's computer does not make everyone look disconnected.
+create or replace function public.server_time() returns bigint
+  language sql volatile set search_path = public as $$ select (extract(epoch from now()) * 1000)::bigint $$;
+
+revoke execute on function public.quiz_status(text, text, int, boolean), public.end_quiz_presence(), public.server_time() from public, anon, authenticated;
+grant execute on function public.quiz_status(text, text, int, boolean) to anon, authenticated;
+grant execute on function public.server_time() to authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.quiz_presence; exception when duplicate_object then null; end;
+  end if;
+end $$;
+-- END LIVE STATUS
 
 revoke execute on function
   public.get_record(text), public.get_records(text[]), public.acknowledge_grade(text), public.is_admin(), public.require_admin(), public.set_score(text, text, jsonb),

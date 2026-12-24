@@ -4,6 +4,9 @@
    answer is the index of the right choice (mc) or true/false (tf). The server removes `answer` before a student sees it,
    and the answers a student sends back use the ORIGINAL choice index, so shuffling never changes the scoring. */
 
+/* What the quiz page can report, in the instructor's words. */
+export const EVENT_LABEL = { "left-page": "left the page", copy: "copied", cut: "cut", paste: "pasted", "screenshot-key": "pressed PrintScreen" };
+
 export const newQuizId = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const newQuestionId = () => "n" + Math.random().toString(36).slice(2, 9);
 

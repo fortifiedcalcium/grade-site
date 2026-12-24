@@ -3,13 +3,24 @@
    quizzes: [[id, quiz]] of the section; attempts: every attempt (others are ignored); students: [[key, record]] of the section.
    Only published quizzes count towards completion and averages. A "late" attempt is graded only on the answers saved in
    time, so it is listed for review but left out of the averages and the question statistics. */
-import { questionStats } from "./quiz.js";
+import { EVENT_LABEL, questionStats } from "./quiz.js";
 
 const GRACE_MS = 30000;   // the server accepts a submit this long after the limit
+const SILENT_MS = 60000;  // the quiz page checks in every 20 seconds: after three missed ones it counts as disconnected
+const ORDER = { away: 0, silent: 1, here: 2, unknown: 2 };
+
+/* What a student taking a quiz is doing now, from the last check-in of their page. "unknown": it has not checked in. */
+function statusOf(p, now) {
+  if (!p) return { status: "unknown", forMs: null };
+  if (p.awaySince) return { status: "away", forMs: Math.max(0, now - p.awaySince) };
+  if (now - p.seen > SILENT_MS) return { status: "silent", forMs: now - p.seen };
+  return { status: "here", forMs: null };
+}
+
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const percent = (a) => (a.total > 0 ? (a.points / a.total) * 100 : null);
 
-export function buildDashboard({ quizzes, attempts, students, now = Date.now() }) {
+export function buildDashboard({ quizzes, attempts, students, presence = {}, now = Date.now() }) {
   const names = new Map(students.map(([key, r]) => [key, r.name]));
   const all = Object.values(attempts || {}).filter((a) => names.has(a.key));
   const live = [], review = [], hardest = [];
@@ -27,7 +38,9 @@ export function buildDashboard({ quizzes, attempts, students, now = Date.now() }
       if (over) expired++;
       else if (open) {
         inProgress++;
-        live.push({ quizId: id, quiz: q.title, key: a.key, name: names.get(a.key), started: a.started, leftMs: ends == null ? null : Math.max(0, ends - now), violations: a.violations, limit: q.lockdown ? q.maxViolations : null });
+        const seen = presence[id + "|" + a.key];
+        const last = (a.events || []).at(-1);
+        live.push({ ...statusOf(seen, now), answered: seen ? seen.answered : null, questions: (q.questions || []).length, last: last ? { t: last.t, what: EVENT_LABEL[last.type] || last.type } : null, quizId: id, quiz: q.title, key: a.key, name: names.get(a.key), started: a.started, leftMs: ends == null ? null : Math.max(0, ends - now), violations: a.violations, limit: q.lockdown ? q.maxViolations : null });
       }
       const atLimit = q.lockdown && a.violations >= q.maxViolations;
       if (a.violations > 0) flagged++;
@@ -70,7 +83,8 @@ export function buildDashboard({ quizzes, attempts, students, now = Date.now() }
       toReview: review.length,
     },
     rows,
-    live: live.sort((a, b) => (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity) || a.name.localeCompare(b.name)),
+    // whoever needs a look first, then the least time left
+    live: live.sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.leftMs ?? Infinity) - (b.leftMs ?? Infinity) || a.name.localeCompare(b.name)),
     review: review.sort((a, b) => b.serious - a.serious || b.violations - a.violations || a.name.localeCompare(b.name)),
     hardest: hardest.sort((a, b) => a.pct - b.pct || b.taken - a.taken).slice(0, 5),
   };
