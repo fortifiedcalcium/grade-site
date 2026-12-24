@@ -51,3 +51,20 @@ describe("Settings sections by semester", () => {
     expect(listed()).toEqual(["BSIT 3-B", "BSIT 3-C"]);
   });
 });
+
+describe("the settings every instructor shares", () => {
+  const meta = { title: "ALAB", term: "2026-2027 1st Semester", note: "Consultation on Friday", salt: "salt" };
+  const show = (over) => render(<SettingsTab db={{}} meta={meta} sections={sections} roster={{}} takenIds={new Set()} {...over} />);
+  it("the manager can edit them", () => {
+    show({ manager: true });
+    expect(screen.getByLabelText(/note shown to students/i).value).toBe("Consultation on Friday");
+  });
+  it("another instructor reads them, and still manages their own sections", () => {
+    show({ manager: false });
+    const box = screen.getByRole("region", { name: "Page details" });
+    expect(box.textContent).toMatch(/only the portal's manager/i);
+    expect(box.textContent).toMatch(/Consultation on Friday/);
+    expect(within(box).queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("button", { name: /add section/i })).toBeTruthy();
+  });
+});

@@ -111,7 +111,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin + " (also under Students & PINs)");
-      tell({ title: "Student added", text: "Student number " + r.no + ". Give this PIN to the student privately (it is also under Students & PINs):", code: r.pin, tone: "ok" });
+      tell({ title: "Student added", text: "Student number " + r.no + ". " + (r.hadPin ? "They already have a PIN from another class, and it opens this one too:" : "Give this PIN to the student privately (it is also under Students & PINs):"), code: r.pin, tone: "ok" });
     });
   };
   const removeSelected = async () => {

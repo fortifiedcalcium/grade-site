@@ -26,7 +26,7 @@ function Privacy() {
       <h2>What is kept</h2>
       <ul>
         <li><strong>About you:</strong> your name, student number, section, subject and semester, and your email address if your instructor adds it.</li>
-        <li><strong>Your sign-in PIN.</strong> Your instructor can see it, so they can give it to you again or replace it.</li>
+        <li><strong>Your sign-in PIN.</strong> You use the same one for all of your classes on the portal. Every instructor you have here can see it, so they can give it to you again or replace it.</li>
         <li><strong>Your scores and grades,</strong> and when you pressed "I acknowledge my grade".</li>
         <li><strong>Your quizzes:</strong> your answers, score, start and submit times, and warnings for things like leaving the page, copying or pasting. While a quiz is open, your instructor can also see live whether you are connected, whether you are on the quiz page, and how many questions you have answered. This live status and the warnings are recorded only while a quiz is open, and the live status is removed when you submit.</li>
         <li><strong>Your profile picture,</strong> only if you choose to add one. You can remove it at any time.</li>
@@ -51,7 +51,7 @@ function Privacy() {
       <p>Final grades are also submitted to the university in the usual way. Section names, instructor names and the grading breakdown (not anyone's grades) can be read without signing in.</p>
 
       <h2>How it is protected</h2>
-      <p>The connection is encrypted, each record opens only with the right student number and PIN, and instructors can open only their own sections. No system is perfectly safe, so keep your PIN private. If a data breach puts you at real risk, you and the National Privacy Commission will be told as the law requires.</p>
+      <p>The connection is encrypted, each record opens only with the right student number and PIN, and an instructor's account opens only their own sections. Because your instructors share your PIN, one of them could use it to open your other classes; they may use it only to help you sign in. No system is perfectly safe, so keep your PIN private. If a data breach puts you at real risk, you and the National Privacy Commission will be told as the law requires.</p>
 
       <h2>How long it is kept</h2>
       <p>One year after the semester ends, to allow for grade questions and completion of incomplete grades. The portal then deletes the section automatically, along with its scores, PINs, quizzes and answers. Your name, student number, email and picture are deleted with it, unless you are still in another section.</p>

@@ -184,6 +184,7 @@ body:has(.quiz-run) .look-panel { right: -56px; bottom: auto; top: calc(100% + 6
 .muted { color: var(--muted); } .small { font-size: .92rem; } .note { text-align: center; text-wrap: balance; }
 .error, .banner { display: block; margin: 0 0 14px; padding: 12px 18px; background: var(--danger); color: var(--on-danger); border-radius: var(--r-m); font-weight: 600; }
 .banner > p { margin: 0; } .banner > p + .btn { margin-top: 10px; }
+.shared-pins details { margin: 10px 0 12px; } .shared-pins summary { cursor: pointer; padding: 6px 0; } .shared-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 24px; padding-top: 6px; max-height: 320px; overflow: auto; } .shared-groups ul { margin: 4px 0 0; padding-left: 20px; font-weight: 400; }
 .banner.info { background: var(--t3); color: var(--ink); }
 .ok, .bad, .wait { font-weight: 600; }
 .ok { background: var(--ok-soft); color: var(--ok-ink); }

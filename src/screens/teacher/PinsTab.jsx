@@ -5,14 +5,15 @@ import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
 import Menu from "../../Menu.jsx";
-import { addStudent, removeStudent, removeStudents, resetPin, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
+import { addStudent, removeStudent, removeStudents, resetPin, mixedPins, unifyPins, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
 import { useSelection } from "../../lib/useSelection.js";
 import { csvCell, downloadText } from "../../lib/util.js";
 import { buildMailMergeRows, mailMergeCsv } from "../../lib/mailmerge.js";
 import { isValidEmail, parseEmailCsv } from "../../lib/emailpins.js";
 import { studentNo, safeId } from "../../lib/keys.js";
 import EmailPanel from "./EmailPanel.jsx";
-import { SectionPicker, useSectionPicker } from "../../lib/sectionPicker.jsx";
+import { SectionPicker, useSectionPicker, codeOf } from "../../lib/sectionPicker.jsx";
+import { compareTerms, termOf } from "../../lib/terms.js";
 
 export default function PinsTab({ db, meta, sections, roster, user }) {
   const picker = useSectionPicker(sections);
@@ -32,6 +33,25 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
     if (activeId) sectionPhotos(db, activeId).then((p) => { if (alive) setPhotos(p); });
     return () => { alive = false; };
   }, [db, activeId]);
+
+  const [mixed, setMixed] = useState([]);   // students whose classes have different PINs (see mixedPins)
+  const pinState = useMemo(() => Object.entries(roster).map(([id, r]) => id + ":" + r.pin).sort().join("|"), [roster]);
+  useEffect(() => {
+    let alive = true;
+    mixedPins(db, roster).then((list) => { if (alive) setMixed(list); }).catch(() => { if (alive) setMixed([]); });
+    return () => { alive = false; };
+  }, [db, pinState]);
+
+  // the same students under each of this instructor's own classes: semester, then subject, then section
+  const mixedGroups = useMemo(() => {
+    const nos = new Set(mixed.map((m) => m.no)), by = {};
+    for (const [id, r] of Object.entries(roster)) if (nos.has(studentNo(id))) (by[r.sec] = by[r.sec] || []).push(r.name + " (" + studentNo(id) + ")");
+    const several = new Set(Object.values(sections).map(termOf)).size > 1;
+    return Object.entries(by).map(([sec, names]) => {
+      const x = sections[sec] || {}, code = codeOf(x), name = x.name || sec, term = termOf(x);
+      return { sec, code, name, term, names: names.sort(), title: [several && term, code || "No subject", name].filter(Boolean).join(" · ") };
+    }).sort((a, b) => compareTerms(a.term, b.term) || a.code.localeCompare(b.code) || a.name.localeCompare(b.name));
+  }, [mixed, roster, sections]);
 
   const rows = useMemo(
     () =>
@@ -57,12 +77,17 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
   };
 
   const newPin = async (id, r) => {
-    if (!(await ask({ title: "Make a new PIN for " + r.name + "?", text: "The old PIN will stop working.", confirm: "Make new PIN", icon: "key" }))) return;
+    if (!(await ask({ title: "Make a new PIN for " + r.name + "?", text: "The old PIN will stop working in all of their classes, also those with other instructors.", confirm: "Make new PIN", icon: "key" }))) return;
     guard(async () => {
       const p = await resetPin(db, meta, id, r);
       setMsg("New PIN for " + studentNo(id) + ": " + p);
       tell({ title: "New PIN for " + r.name, text: "The old PIN no longer works. Give this one to the student privately:", code: p, tone: "ok" });
     });
+  };
+  const useOnePin = async () => {
+    const n = mixed.length + " student" + (mixed.length === 1 ? "" : "s");
+    if (!(await ask({ title: "Use one PIN for " + n + "?", text: "Each keeps the PIN of the class they were added to first, and it opens all of their classes. Their other PIN stops working, so send the PIN again to those marked as not emailed. Scores and quizzes stay as they are.", confirm: "Use one PIN", icon: "key" }))) return;
+    guard(async () => { await unifyPins(db, meta, mixed); setMixed([]); setMsg("Done: " + n + " now " + (mixed.length === 1 ? "has" : "have") + " one PIN for all classes."); });
   };
   const showPhoto = async (id, r) => {
     const no = studentNo(id);
@@ -79,7 +104,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin);
-      tell({ title: "Student added", text: "Student number " + r.no + ". Give this PIN to the student privately:", code: r.pin, tone: "ok" });
+      tell({ title: "Student added", text: "Student number " + r.no + ". " + (r.hadPin ? "They already have a PIN from another class, and it opens this one too:" : "Give this PIN to the student privately:"), code: r.pin, tone: "ok" });
     });
   };
 
@@ -146,6 +171,21 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
         </div>
       )}
       {msg && <div className="banner info" role="status"><Icon name="info" /> {msg}</div>}
+      {mixed.length > 0 && (
+        <section className="banner info noprint shared-pins" aria-label="Students with more than one PIN">
+          <p><Icon name="key" /> {mixed.length === 1 ? "1 student has" : mixed.length + " students have"} a different PIN in another class. A student can use one PIN for all of their classes; scores stay separate.</p>
+          <details>
+            <summary>See them by subject and section</summary>
+            <div className="shared-groups">
+              {mixedGroups.map((g) => (
+                <div key={g.sec}><strong>{g.title}</strong> <span className="small">({g.names.length})</span>
+                  <ul className="names">{g.names.map((n) => <li key={n}>{n}</li>)}</ul></div>
+              ))}
+            </div>
+          </details>
+          <button type="button" className="btn" disabled={busy} onClick={useOnePin}>Use one PIN</button>
+        </section>
+      )}
       {emailing && <EmailPanel db={db} user={user} roster={roster} sections={sections} activeId={activeId} termIds={picker.allIds} term={picker.showTerm ? picker.term : ""} selectedIds={sel.selected} onClose={() => setEmailing(false)} />}
       <div className="card flush">
         <TableBox label="Students and PINs" className="grid stack pins" tall>
@@ -176,7 +216,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
         <input aria-label="Full name" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <button className="btn primary" disabled={busy}><Icon name="plus" /> Add</button>
       </form>
-      <p className="muted small noprint">Give each student their own PIN privately. Treat the PIN list like a grade sheet: it is personal data.</p>
+      <p className="muted small noprint">Give each student their own PIN privately. A student has one PIN for all of their classes, and each of their instructors can see and reset it. Treat the PIN list like a grade sheet: it is personal data.</p>
     </>
   );
 }

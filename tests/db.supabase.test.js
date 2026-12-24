@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createStudentApi, listen, isTeacher } from "../src/lib/db.js";
+import { createStudentApi, importData, listen, isTeacher } from "../src/lib/db.js";
 import { recordKey } from "../src/lib/keys.js";
 import { describeAuthError } from "../src/lib/authErrors.js";
 
@@ -295,5 +295,60 @@ describe("students shared by two instructors", () => {
     // a free number keeps the plain row id
     const free = { rpc: (name, args) => { calls.push([name, args]); return Promise.resolve({ data: null, error: null }); } };
     expect((await addStudent(free, { salt: "salt" }, { id: "2026-00002", name: "Ben", sec: "mine" }, {})).id).toBe("2026-00002");
+  });
+});
+
+describe("one PIN for all of a student's instructors", () => {
+  const make = (pins, extra = {}) => {
+    const calls = [];
+    const db = { from: () => ({ upsert: async () => ({ data: null, error: null }) }), rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === "student_pins") return pins === "missing" ? { data: null, error: { code: "PGRST202", message: "no function" } } : pins === "down" ? { data: null, error: { code: "500", message: "down" } } : { data: pins, error: null };
+      return { data: name === "taken_login_ids" ? extra.taken || [] : null, error: null };
+    } };
+    return { db, calls, sent: (n) => calls.filter((c) => c[0] === n).map((c) => c[1].p_rows).flat() };
+  };
+  it("adding or importing a student uses the PIN they already have with another instructor", async () => {
+    const { addStudent } = await import("../src/lib/db.js");
+    const had = [{ no: "S1", pin: "AAA111", mixed: false, ids: null }];
+    const one = make(had, { taken: ["S1"] });
+    expect(await addStudent(one.db, { salt: "salt" }, { id: "S1", name: "Ana", sec: "c" }, {})).toMatchObject({ id: "S1@c", pin: "AAA111", hadPin: true });
+    expect(one.sent("upsert_students")[0].key).toBe(await recordKey("salt", "S1@c", "AAA111"));
+    const many = make(had, { taken: ["S1"] });
+    await importData(many.db, { sections: [{ id: "c", name: "C", scheme: { categories: [] }, headings: [], count: 1 }], students: [{ id: "S1", name: "Ana", sec: "c", s: {} }] },
+      { meta: { salt: "salt" }, sections: {}, roster: {}, details: {}, term: "2026-2027 1st Semester", taken: new Set() });
+    expect(many.sent("upsert_students")[0]).toMatchObject({ pin: "AAA111" });
+    const fresh = await addStudent(make([]).db, { salt: "salt" }, { id: "S9", name: "New", sec: "c" }, {});
+    expect(fresh.hadPin).toBe(false);
+    await expect(addStudent(make("down").db, { salt: "salt" }, { id: "S1", name: "Ana", sec: "c" }, {})).rejects.toBeTruthy();   // never a second PIN because of an error
+  });
+  it("a reset makes the key of every class, and still works before the SQL is run", async () => {
+    const { resetPin } = await import("../src/lib/db.js");
+    const t = make([{ no: "S1", pin: "AAA111", mixed: false, ids: ["S1", "S1@c"] }]);
+    const pin = await resetPin(t.db, { salt: "salt" }, "S1@c", { key: "old" });
+    expect(t.sent("set_student_pins")).toEqual([{ no: "S1", pin, rows: [{ id: "S1", key: await recordKey("salt", "S1", pin) }, { id: "S1@c", key: await recordKey("salt", "S1@c", pin) }] }]);
+    const old = make("missing");
+    await resetPin(old.db, { salt: "salt" }, "S1", { key: "old" });
+    expect(old.calls.map((c) => c[0])).toContain("reset_pin");
+  });
+});
+
+describe("importing as an instructor who does not manage the portal", () => {
+  const parsed = { sections: [{ id: "s1", name: "BSIT 1-A", scheme: { categories: [] }, headings: [], count: 1 }], students: [{ id: "2026-00009", name: "Gia", sec: "s1", s: {} }] };
+  const run = async (manager, meta) => {
+    const calls = [];
+    const db = { from: (t) => ({ upsert: async (row) => { calls.push([t, row]); return { data: null, error: null }; } }), rpc: async (name) => { calls.push([name]); return { data: name === "taken_login_ids" ? [] : null, error: null }; } };
+    const result = await importData(db, parsed, { meta, sections: {}, roster: {}, details: { title: "Mine", term: "", note: "" }, term: "2026-2027 1st Semester", taken: new Set(), manager });
+    return { calls: calls.map(([n]) => n), result };
+  };
+  it("adds their sections and students and leaves the shared settings alone", async () => {
+    const { calls, result } = await run(false, { salt: "salt" });
+    expect(calls).toEqual(expect.arrayContaining(["save_sections", "upsert_students"]));
+    expect(calls).not.toContain("meta");
+    expect(result.created).toBe(1);
+    expect((await run(true, { salt: "salt" })).calls).toContain("meta");
+  });
+  it("stops before writing anything when the portal has no salt, instead of making up another one", async () => {
+    await expect(run(false, {})).rejects.toThrow(/manager/i);
   });
 });

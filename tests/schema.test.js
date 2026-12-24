@@ -434,9 +434,90 @@ describe("two instructors teaching the same student", () => {
     await as("authenticated", ADMIN);
     expect((await pg.query("select student_no from public.students where student_no = 'S1'")).rows).toHaveLength(1);   // S1 stays: still in the first instructor's section
   });
+  it("one PIN: either instructor sees it and resets it for every class at once, keeping scores and quiz attempts", async () => {
+    const pins = async (list) => (await pg.query("select public.student_pins($1::jsonb) as r", [JSON.stringify(list)])).rows[0].r;
+    const set = (no, pin, rows) => pg.query("select public.set_student_pins($1::jsonb)", [JSON.stringify([{ no, pin, rows }])]);
+    await as("authenticated", TEACHER2);
+    expect(await pins(["S1", "NEW1"])).toEqual([{ no: "S1", pin: "111111", mixed: false, ids: null }]);   // to add S1 with the PIN they have; not where else they are
+    await rejects(set("S1", "999999", [{ id: "S1", key: "stolen" }]), /not allowed/);   // not their student yet
+    await pg.query(`select public.upsert_students('[{"id":"S1@c","name":"Ana","sec":"c","pin":"777777","key":"kc"}]')`);
+    expect(await pins(["S1"])).toEqual([{ no: "S1", pin: "111111", mixed: true, ids: ["S1", "S1@c"] }]);   // two PINs from before: the first class's one is kept
+    await pg.exec("reset role");
+    await pg.exec(`insert into public.quizzes (id, sec, title, questions) values ('shq', 'a', 'Q', '[]'); insert into public.quiz_attempts (quiz_id, key) values ('shq', 'key1');
+      update public.enrollments set emailed = now() where student_no = 'S1'`);
+    const before = (await pg.query("select scores from public.enrollments where login_id = 'S1'")).rows[0].scores;
+    await as("authenticated", TEACHER2);
+    await rejects(set("S1", "555555", [{ id: "S1@c", key: "only-mine" }]), /just changed/);   // leaving a class out changes nothing
+    await rejects(set("S1", "", [{ id: "S1", key: "a1" }, { id: "S1@c", key: "a2" }]), /missing/);
+    await set("S1", "111111", [{ id: "S1", key: "key1" }, { id: "S1@c", key: "kc2" }]);
+    await pg.exec("reset role");
+    const all = async () => (await pg.query("select login_id, pin, key, emailed is not null as emailed from public.enrollments where student_no = 'S1' order by 1")).rows;
+    expect(await all()).toEqual([{ login_id: "S1", pin: "111111", key: "key1", emailed: true }, { login_id: "S1@c", pin: "111111", key: "kc2", emailed: false }]);
+    await as("authenticated", TEACHER2);
+    await set("S1", "888888", [{ id: "S1", key: "n1" }, { id: "S1@c", key: "n2" }]);
+    await pg.exec("reset role");
+    expect((await all()).map((r) => [r.pin, r.key, r.emailed])).toEqual([["888888", "n1", false], ["888888", "n2", false]]);
+    expect((await pg.query("select key from public.quiz_attempts where quiz_id = 'shq'")).rows).toEqual([{ key: "n1" }]);
+    expect((await pg.query("select scores from public.enrollments where login_id = 'S1'")).rows[0].scores).toEqual(before);
+    for (const who of [OTHER, null]) {
+      await as(who ? "authenticated" : "anon", who || undefined);
+      await rejects(pins(["S1"]), /not allowed|permission denied/);
+      await rejects(set("S1", "1", []), /not allowed|permission denied/);
+    }
+    await as("authenticated", TEACHER2);
+    expect((await pg.query("select login_id from public.enrollments where student_no = 'S1'")).rows).toEqual([{ login_id: "S1@c" }]);   // still only their own class
+    await pg.exec("reset role");
+    await pg.exec("delete from public.quizzes where id = 'shq'; delete from public.enrollments where login_id = 'S1@c'; update public.enrollments set pin = '111111', key = 'key1' where login_id = 'S1'");
+  });
   it("nobody is a super instructor unless made one by hand: running the schema does not promote anyone", async () => {
     await pg.exec("reset role");
     expect((await pg.query("select count(*)::int as n from public.admins where is_super")).rows[0].n).toBe(1);   // only the one these tests created
+  });
+});
+
+describe("the settings every instructor shares", () => {
+  const meta = async () => (await pg.query("select title, term, note, salt from public.meta")).rows[0];
+  const managers = async () => { await pg.exec("reset role"); return (await pg.query("select user_id from public.admins where manager")).rows.map((r) => r.user_id); };
+  it("the first instructor manages the portal, and later ones (even a super one) do not", async () => {
+    expect(await managers()).toEqual([ADMIN]);
+  });
+  it("only the manager can change them; the others still read them", async () => {
+    await as("authenticated", ADMIN);
+    const before = await meta();
+    await pg.query("update public.meta set note = 'from the manager'");
+    for (const who of [TEACHER2, SUPER]) {
+      await as("authenticated", who);
+      await pg.query("update public.meta set title = 'x', note = 'x'");   // touches no row
+      await rejects(pg.query("insert into public.meta (id, title) values (1, 'x') on conflict (id) do update set title = excluded.title"), /row-level security/);
+      await rejects(pg.query("delete from public.meta"), /permission denied/);
+      expect(await meta()).toEqual({ ...before, note: "from the manager" });
+    }
+  });
+  it("nobody can change the salt from the app: every student's sign-in depends on it", async () => {
+    await as("authenticated", ADMIN);
+    await rejects(pg.query("update public.meta set salt = 'other'"), /salt/);
+    await rejects(pg.query("update public.meta set salt = null"), /salt/);
+    await rejects(pg.query("delete from public.meta"), /permission denied/);
+    await pg.query("insert into public.meta (id, salt, note) values (1, 'salt', 'again') on conflict (id) do update set salt = excluded.salt, note = excluded.note");   // an import sends the same one
+    expect(await meta()).toMatchObject({ salt: "salt", note: "again" });
+  });
+  it("instructors cannot make themselves the manager, and running the SQL again changes nothing", async () => {
+    await as("authenticated", TEACHER2);
+    await rejects(pg.query("update public.admins set manager = true"), /permission denied/);
+    await pg.exec("reset role");
+    const sql = fs.readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+    await pg.exec(sql.slice(sql.indexOf("-- BEGIN PORTAL MANAGER"), sql.indexOf("-- END PORTAL MANAGER")));
+    expect(await managers()).toEqual([ADMIN]);
+  });
+  it("in a portal that already has instructors, the one with the most sections becomes the manager", async () => {
+    await pg.exec("reset role");
+    await pg.exec(`begin; update public.admins set manager = false;
+      insert into public.sections (id, name, owner) select 'many' || n, 'Many', '${TEACHER2}' from generate_series(1, 30) n`);
+    try {
+      const sql = fs.readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+      await pg.exec(sql.slice(sql.indexOf("-- BEGIN PORTAL MANAGER"), sql.indexOf("-- END PORTAL MANAGER")));
+      expect(await managers()).toEqual([TEACHER2]);
+    } finally { await pg.exec("rollback"); }
   });
 });
 

@@ -37,6 +37,12 @@ Paste `supabase/seed.local.sql` into the SQL Editor and run it (after `schema.sq
 2. In the SQL Editor run the statement at the end of `supabase/schema.sql` (it looks up your email), or the one the "No access yet" screen shows with your user id.
 3. Reload `/teacher` and sign in. You sign in again on every new visit; closing the tab signs you out.
 
+### More instructors
+
+They register on `/teacher`, then you run the `insert into public.admins` statement at the end of `supabase/schema.sql` with their email. Each
+instructor sees only their own sections. The page title, term and note are shared, so only the portal's **manager** can change them: that is the
+first instructor (the end of `schema.sql` shows how to pass it on). The salt behind the students' sign-in cannot be changed from the site at all.
+
 ## 4. Run and deploy
 
 ```
@@ -98,7 +104,10 @@ Before importing, you can check a workbook from the terminal:
 ## A student in more than one section
 
 The same student number can be in several sections (one sheet each when importing, or **Add** in each section).
-The student keeps one PIN, signs in once, and a **Section** menu switches between their sections. Behind the scenes
+The student keeps one PIN, signs in once, and a **Section** menu switches between their sections. This also holds when the sections belong
+to different instructors: each of them sees the same PIN, and a reset by one changes it in all classes (the `SHARED PIN` part of
+`supabase/schema.sql`). So an instructor who knows the PIN could open the student's other classes with it, as the privacy notice says.
+If a student still has two PINs from before, **Students & PINs** shows it with a **Use one PIN** button. Behind the scenes
 the first section uses the plain student number as its row id and later sections use `<number>@<section id>`;
 screens and exports always show the plain number. Re-importing a student that moved to another section adds the new
 section; tick "remove students missing from the file" to drop the old one. Run `supabase/schema.sql` before deploying:
@@ -141,7 +150,7 @@ Students have no accounts. Each record is stored under a secret key derived (PBK
 
 Things to know:
 * **No lockout**: guesses are not rate-limited. Random 6-character PINs (about 887 million combinations) make guessing impractical, but do not replace them with short or easy PINs.
-* PINs are stored in plain text in `enrollments` (readable only by the instructor of that section) so you can look them up and re-issue them.
+* PINs are stored in plain text in `enrollments` (readable by the student's instructors; an instructor who enters a student number to add it also gets its PIN) so you can look them up and re-issue them.
 * Accessibility: text size, contrast, font and movement options are behind the person icon in the display settings, the round button at the lower right of every page (`src/DisplayOptions.jsx`). Give every new input and table a name (`src/TableBox.jsx`), and never signal something by color alone.
 * The privacy notice (`/privacy`) and terms (`/terms`) are in `src/screens/Legal.jsx`. They describe what the portal really does, so update them when it stores, shares or records something new, and delete sections one year after their semester, as the notice promises.
 * Data Privacy Act (RA 10173): grades are personal data. Keep the Supabase project private, share PINs individually, and delete data when no longer needed.

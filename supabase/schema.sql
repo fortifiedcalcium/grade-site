@@ -332,7 +332,6 @@ drop policy if exists attempts_upd     on public.quiz_attempts;
 drop policy if exists admins_self      on public.admins;
 
 create policy meta_read        on public.meta        for select to anon, authenticated using (true);
-create policy meta_write       on public.meta        for all    to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy subjects_read    on public.subjects    for select to anon, authenticated using (true);
 create policy sections_read    on public.sections    for select to anon, authenticated using (true);   -- students see their section's grading scheme
 -- These two are written so the database works the caller out ONCE per query, not once per row: a helper function called for every
@@ -355,10 +354,54 @@ create policy admins_self      on public.admins      for select to authenticated
 -- Sections, subjects, students and enrollments can only be changed through the functions below.
 revoke all on public.meta, public.subjects, public.sections, public.students, public.enrollments, public.quizzes, public.quiz_attempts, public.admins from anon, authenticated;
 grant select on public.meta, public.subjects, public.sections to anon, authenticated;
-grant insert, update, delete on public.meta to authenticated;
+grant insert, update on public.meta to authenticated;   -- which account may: see PORTAL MANAGER below
 grant select on public.students, public.enrollments, public.admins to authenticated;
 grant select, insert, update, delete on public.quizzes to authenticated;
 grant select, delete on public.quiz_attempts to authenticated;
+
+-- BEGIN PORTAL MANAGER
+-- ---------------------------------------------------------------- the settings every instructor shares
+-- The title, the term, the note (public.meta) and the salt behind every student's sign-in are the same for all instructors, so only
+-- one account, the portal's manager, can change them. It gives no access to other instructors' sections (that is is_super).
+alter table public.admins add column if not exists manager boolean not null default false;
+
+create or replace function public.is_manager() returns boolean
+  language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid() and manager)
+$$;
+
+-- The first instructor of a new portal is its manager.
+create or replace function public.first_manager() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.admins) then new.manager := true; end if;
+  return new;
+end $$;
+drop trigger if exists admins_first_manager on public.admins;
+create trigger admins_first_manager before insert on public.admins for each row execute function public.first_manager();
+
+-- A portal that already has instructors but no manager: the one with the most sections.
+update public.admins set manager = true
+ where not exists (select 1 from public.admins where manager)
+   and user_id = (select a.user_id from public.admins a
+                   order by (select count(*) from public.sections s where s.owner = a.user_id) desc, a.user_id limit 1);
+
+drop policy if exists meta_write on public.meta;
+create policy meta_write on public.meta for all to authenticated using (public.is_manager()) with check (public.is_manager());
+revoke delete on public.meta from authenticated;
+
+-- With another salt no student could sign in any more, so once set it can only be changed in the SQL Editor.
+create or replace function public.keep_salt() returns trigger
+  language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is not null and old.salt is not null and new.salt is distinct from old.salt then
+    raise exception 'the salt cannot be changed: every student would be locked out' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists meta_keep_salt on public.meta;
+create trigger meta_keep_salt before update on public.meta for each row execute function public.keep_salt();
+-- END PORTAL MANAGER
 
 -- ---------------------------------------------------------------- student lookup (no listing possible)
 create or replace function public.get_record(p_key text) returns jsonb
@@ -537,7 +580,7 @@ begin
 end $$;
 
 -- Which of these row ids already belong to a section the caller does not manage? The same student can be in two instructors'
--- sections: the student row (number + name) is shared, but each enrollment has its own row id, PIN, key and scores, so the app
+-- sections: the student row (number + name) is shared, but each enrollment has its own row id, key and scores (the PIN is the same, see SHARED PIN), so the app
 -- gives the second instructor's enrollment a different row id ("<number>@<section id>").
 create or replace function public.taken_login_ids(p_ids jsonb) returns jsonb
   language plpgsql stable security definer set search_path = public as $$
@@ -825,6 +868,54 @@ grant execute on function
   public.set_student_emails(jsonb), public.mark_emailed(jsonb), public.taken_login_ids(jsonb)
   to authenticated;
 
+-- BEGIN SHARED PIN (this part can be run on its own; it is safe to run again)
+-- ---------------------------------------------------------------- one PIN per student, for all of their instructors
+-- Each enrollment keeps its own row id and key, but a student uses the same PIN in every class, also with different instructors.
+-- Every instructor of the student can see and replace it. The keys are made in the browser (src/lib/keys.js), so a change of PIN
+-- has to bring the new key of every class.
+
+-- p_nos: ["student number", ...]. For those who have a class: [{ "no", "pin", "mixed", "ids" }]. The PIN is the one of the class they were
+-- added to first; mixed = their classes do not all have the same one; ids (every row id) only for the caller's own students.
+create or replace function public.student_pins(p_nos jsonb) returns jsonb
+  language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public.require_admin();
+  return (select coalesce(jsonb_agg(jsonb_build_object('no', x.student_no, 'pin', x.pin, 'mixed', x.mixed,
+                                                       'ids', case when public.can_see_student(x.student_no) then x.ids end)), '[]'::jsonb)
+            from (select e.student_no, (array_agg(e.pin order by (e.login_id = e.student_no) desc, e.login_id))[1] as pin,
+                         count(distinct e.pin) > 1 as mixed, jsonb_agg(e.login_id order by e.login_id) as ids
+                    from public.enrollments e
+                   where e.student_no in (select jsonb_array_elements_text(p_nos))
+                   group by e.student_no) x);
+end $$;
+
+-- p_rows: [{ "no", "pin", "rows": [{ "id" (row id), "key" }] }], with every class of the student. All of them change, or none does.
+create or replace function public.set_student_pins(p_rows jsonb) returns void
+  language plpgsql security definer set search_path = public as $$
+declare r jsonb; v_no text; v_pin text;
+begin
+  perform public.require_admin();
+  for r in select x from jsonb_array_elements(p_rows) x order by x ->> 'no' loop
+    v_no := r ->> 'no'; v_pin := r ->> 'pin';
+    if not public.can_see_student(v_no) then raise exception 'not allowed' using errcode = '42501'; end if;
+    if coalesce(v_pin, '') = '' or exists (select 1 from jsonb_array_elements(r -> 'rows') k where coalesce(k ->> 'key', '') = '') then
+      raise exception 'PIN or key missing';
+    end if;
+    perform 1 from public.enrollments where student_no = v_no order by login_id for update;
+    if (select array_agg(e.login_id order by e.login_id) from public.enrollments e where e.student_no = v_no)
+       is distinct from (select array_agg(k ->> 'id' order by k ->> 'id') from jsonb_array_elements(r -> 'rows') k) then
+      raise exception 'The classes of student % just changed. Please try again.', v_no;
+    end if;
+    update public.enrollments e
+       set emailed = case when e.pin = v_pin then e.emailed end, pin = v_pin, key = k ->> 'key', updated = now()
+      from jsonb_array_elements(r -> 'rows') k
+     where e.login_id = k ->> 'id' and (e.pin, e.key) is distinct from (v_pin, k ->> 'key');
+  end loop;
+end $$;
+revoke execute on function public.student_pins(jsonb), public.set_student_pins(jsonb) from public, anon, authenticated;
+grant execute on function public.student_pins(jsonb), public.set_student_pins(jsonb) to authenticated;
+-- END SHARED PIN
+
 -- ---------------------------------------------------------------- automatic deletion, one year after the semester
 -- BEGIN RETENTION (this part can be run on its own; it is safe to run again)
 -- Every night the database deletes each section whose semester ended more than a year ago, with its enrollments (PINs, scores), quizzes,
@@ -962,5 +1053,7 @@ update public.sections set owner = (select id from auth.users where lower(email)
 --   update public.admins set is_super = true  where user_id = (select id from auth.users where lower(email) = lower('someone@example.com'));
 -- and takes it away again:
 --   update public.admins set is_super = false where user_id = (select id from auth.users where lower(email) = lower('someone@example.com'));
+-- The first instructor manages the settings everyone shares (title, term, note). To make someone else the manager:
+--   update public.admins set manager = (user_id = (select id from auth.users where lower(email) = lower('someone@example.com')));
 -- To hand a section to another instructor (for example one that was copied from theirs):
 --   update public.sections set owner = (select id from auth.users where lower(email) = lower('them@example.com')) where id = 'the-section-id';

@@ -103,7 +103,7 @@ function SectionEditor({ db, id, section, roster, terms }) {
   );
 }
 
-export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
+export default function SettingsTab({ db, meta, sections, roster, takenIds, manager = true }) {
   const [m, setM] = useState({ title: meta.title || "", term: meta.term || "", note: meta.note || "" });
   const [msg, setMsg] = useState("");
   const [w, working] = useBusy();
@@ -150,6 +150,15 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
   return (
     <>
       <Busy show={!!w} text={w || ""} />
+      {!manager ? (
+        <section className="card" aria-label="Page details">
+          <h2><Icon name="lock" /> Page details</h2>
+          <p className="muted small">These are the same for every instructor, so only the portal's manager can change them.</p>
+          <p><strong>Title:</strong> {meta.title || "none"}</p>
+          <p><strong>Term shown to students:</strong> {meta.term || "none"}</p>
+          <p><strong>Note shown to students:</strong> {meta.note || "none"}</p>
+        </section>
+      ) : (
       <form className="card" onSubmit={save}>
         <h2><Icon name="settings" /> Page details</h2>
         <div className="form-grid">
@@ -159,6 +168,7 @@ export default function SettingsTab({ db, meta, sections, roster, takenIds }) {
         </div>
         <button className="btn primary"><Icon name="save" /> Save</button> {msg && <span className="small">{msg}</span>}
       </form>
+      )}
       <h2><Icon name="calendar" /> Semesters</h2>
       <div className="card">
         <p className="muted small">Every section belongs to one semester, and the Grades and Students screens show one semester at a time. New sections and imports go to the semester you choose, so earlier semesters are never overwritten.</p>

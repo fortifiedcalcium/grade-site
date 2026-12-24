@@ -8,7 +8,7 @@ import { importData } from "../../lib/db.js";
 import { LEGACY_TERM, termsOf } from "../../lib/terms.js";
 import TermSelect from "../../lib/TermSelect.jsx";
 
-export default function ImportTab({ db, meta, sections, roster, takenIds }) {
+export default function ImportTab({ db, meta, sections, roster, takenIds, manager = true }) {
   const [parsed, setParsed] = useState(null);
   const [fileName, setFileName] = useState("");
   const [details, setDetails] = useState({ title: meta.title || "", term: meta.term || "", note: meta.note || "" });
@@ -38,7 +38,7 @@ export default function ImportTab({ db, meta, sections, roster, takenIds }) {
   const run = async () => {
     setBusy(true); setError(""); setProgress(0);
     try {
-      setResult(await importData(db, parsed, { meta, sections, roster, details, term, taken: takenIds, removeMissing, onProgress: setProgress }));
+      setResult(await importData(db, parsed, { meta, sections, roster, details, term, taken: takenIds, removeMissing, manager, onProgress: setProgress }));
       setParsed(null);
     } catch (err) {
       setError("Import failed: " + (err.message || "unknown error"));
@@ -87,10 +87,10 @@ export default function ImportTab({ db, meta, sections, roster, takenIds }) {
             </details>
           )}
           <div className="form-grid three">
-            <label><Icon name="tag" /> Page title<input value={details.title} onChange={(e) => setDetails({ ...details, title: e.target.value })} /></label>
+            {manager && <label><Icon name="tag" /> Page title<input value={details.title} onChange={(e) => setDetails({ ...details, title: e.target.value })} /></label>}
             <label><Icon name="calendar" /> Semester of these sections<TermSelect value={term} known={knownTerms} onChange={setTerm} /></label>
-            <label><Icon name="calendar" /> Term shown to students<TermSelect value={details.term} blank="None" known={knownTerms} onChange={(v) => setDetails({ ...details, term: v })} /></label>
-            <label className="span2"><Icon name="note" /> Note shown to students<input value={details.note} onChange={(e) => setDetails({ ...details, note: e.target.value })} /></label>
+            {manager && <label><Icon name="calendar" /> Term shown to students<TermSelect value={details.term} blank="None" known={knownTerms} onChange={(v) => setDetails({ ...details, term: v })} /></label>}
+            {manager && <label className="span2"><Icon name="note" /> Note shown to students<input value={details.note} onChange={(e) => setDetails({ ...details, note: e.target.value })} /></label>}
           </div>
           <label className="inline"><input type="checkbox" checked={removeMissing} onChange={(e) => setRemoveMissing(e.target.checked)} /> Delete students of this semester that are in the database but not in this file</label>
           <p><button className="btn primary" onClick={run} disabled={busy}><Icon name="import" /> {busy ? "Importing… " + progress + "/" + parsed.students.length : "Import " + parsed.students.length + " students"}</button></p>

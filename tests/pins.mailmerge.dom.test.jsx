@@ -121,3 +121,29 @@ describe("Subject filter", () => {
     expect(screen.queryByLabelText(/Subject/)).toBeNull();
   });
 });
+
+describe("Students & PINs: students who still have two PINs", () => {
+  it("shows them and gives them one PIN only after the instructor agrees", async () => {
+    let pins = [{ no: "S1", pin: "AAA111", mixed: true, ids: ["S1", "S1@z"] }, { no: "S2", pin: "BBB222", mixed: false, ids: ["S2"] }];
+    const rpc = vi.fn(async (name) => ({ data: name === "student_pins" ? pins : null, error: null }));
+    render(<><PinsTab db={{ rpc }} meta={{ salt: "x" }} sections={sections} roster={roster} /><Dialogs /></>);
+    const button = await screen.findByRole("button", { name: /use one pin/i });
+    expect(button.closest(".banner").textContent).toMatch(/1 student has a different PIN in another class/);
+    expect(rpc.mock.calls.some((c) => c[0] === "set_student_pins")).toBe(false);
+    fireEvent.click(button);
+    await answer("Use one PIN");
+    await waitFor(() => expect(rpc.mock.calls.some((c) => c[0] === "set_student_pins")).toBe(true));
+    const [row] = rpc.mock.calls.find((c) => c[0] === "set_student_pins")[1].p_rows;
+    expect(row).toMatchObject({ no: "S1", pin: "AAA111" });
+    expect(row.rows.map((r) => r.id)).toEqual(["S1", "S1@z"]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /use one pin/i })).toBeNull());
+  });
+  it("groups them by subject and section, in the instructor's own classes", async () => {
+    const secs = { a: { name: "3-A", subject: { code: "IT 303" } }, b: { name: "3-B", subject: { code: "IT 301" } }, c: { name: "3-A", subject: { code: "IT 301" } } };
+    const r = { S1: { name: "ANA", sec: "a", pin: "1" }, "S1@b": { name: "ANA", sec: "b", pin: "1" }, S2: { name: "BEN", sec: "c", pin: "2" }, S3: { name: "CARL", sec: "a", pin: "3" } };
+    const pins = [{ no: "S1", pin: "1", mixed: true, ids: ["S1", "S1@b", "S1@z"] }, { no: "S2", pin: "2", mixed: true, ids: ["S2", "S2@z"] }];
+    render(<PinsTab db={{ rpc: async (n) => ({ data: n === "student_pins" ? pins : null, error: null }) }} meta={{ salt: "x" }} sections={secs} roster={r} />);
+    const box = await screen.findByRole("region", { name: /more than one pin/i });
+    expect([...box.querySelectorAll(".shared-groups > div")].map((d) => d.textContent)).toEqual(["IT 301 · 3-A (1)BEN (S2)", "IT 301 · 3-B (1)ANA (S1)", "IT 303 · 3-A (1)ANA (S1)"]);
+  });
+});

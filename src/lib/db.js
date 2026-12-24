@@ -479,11 +479,39 @@ export function resolveRow(roster, no, sec, rowsTaken) {
 }
 
 /* Row ids (see keys.js) that already belong to another instructor's section. The same student can be taught by two instructors:
-   the student's number and name are shared, but the second instructor's enrollment gets its own row id, PIN and scores. */
+   the student's number and name are shared, but the second instructor's enrollment gets its own row id and scores. The PIN is the same one (studentPins). */
 export async function takenLoginIds(db, ids) {
   if (!ids.length) return new Set();
   return new Set(unwrap(await db.rpc("taken_login_ids", { p_ids: ids })) || []);
 }
+
+/* One PIN per student, for all of their instructors. For the numbers that already have a class: { no: { pin, mixed, ids } }, where mixed
+   means their classes have different PINs and ids are all of their row ids (null when the caller does not teach them).
+   Resolves to null on a database that has not had the SHARED PIN part of schema.sql run. */
+export async function studentPins(db, nos) {
+  const found = {};
+  for (let i = 0; i < nos.length; i += 500) {
+    const { data, error } = await db.rpc("student_pins", { p_nos: nos.slice(i, i + 500) });
+    if (error && (error.code === "PGRST202" || error.code === "42883")) return null;
+    if (error) throw error;
+    for (const r of data || []) if (r && r.no) found[r.no] = r;
+  }
+  return found;
+}
+
+/* list: [{ no, pin, ids }]. Gives each student that PIN in every one of their classes, with all scores and quiz attempts kept. */
+async function setStudentPins(db, salt, list) {
+  const rows = [];
+  for (const { no, pin, ids } of list) rows.push({ no, pin, rows: await Promise.all(ids.map(async (id) => ({ id, key: await recordKey(salt, id, pin) }))) });
+  for (let i = 0; i < rows.length; i += 100) unwrap(await db.rpc("set_student_pins", { p_rows: rows.slice(i, i + 100) }));
+}
+
+/* Students in the roster whose classes have different PINs: [{ no, pin, ids }], pin being the one to keep. */
+export async function mixedPins(db, roster) {
+  const pins = await studentPins(db, [...new Set(Object.keys(roster || {}).map(studentNo))]);
+  return Object.values(pins || {}).filter((r) => r.mixed && r.ids).map(({ no, pin, ids }) => ({ no, pin, ids }));
+}
+export async function unifyPins(db, meta, list) { await setStudentPins(db, await ensureSalt(db, meta), list); }
 
 export async function addStudent(db, meta, { id, name, sec }, roster) {
   const no = safeId(id);
@@ -492,10 +520,12 @@ export async function addStudent(db, meta, { id, name, sec }, roster) {
   if (row.existing) throw new Error("Student " + no + " is already in this section.");
   const rowId = (await takenLoginIds(db, [row.id])).has(row.id) ? taggedRowId(no, sec) : row.id;   // already enrolled by another instructor
   const salt = await ensureSalt(db, meta);
-  const pin = row.pin || makePin();
+  const known = ((await studentPins(db, [no])) || {})[no];
+  const had = (known && known.pin) || row.pin;
+  const pin = had || makePin();
   const key = await recordKey(salt, rowId, pin);
   unwrap(await db.rpc("upsert_students", { p_rows: [{ id: rowId, name: name.trim(), sec, pin, key }] }));
-  return { id: rowId, no, pin };
+  return { id: rowId, no, pin, hadPin: Boolean(had) };
 }
 
 export async function removeStudent(db, id, key) {
@@ -544,22 +574,28 @@ export async function sendPinEmails(db, messages, { sender, replyTo, test } = {}
   return (data && data.results) || [];
 }
 
+/* A new PIN for the student in all of their classes, also those of other instructors. */
 export async function resetPin(db, meta, id, entry) {
   const salt = await ensureSalt(db, meta);
   const pin = makePin();
+  const no = studentNo(id);
+  const known = ((await studentPins(db, [no])) || {})[no];
+  if (known && known.ids) { await setStudentPins(db, salt, [{ no, pin, ids: known.ids }]); return pin; }
   const key = await recordKey(salt, id, pin);
   unwrap(await db.rpc("reset_pin", { p_id: id, p_old_key: entry.key, p_new_key: key, p_pin: pin }));
   return pin;
 }
 
 /* Writes imported sections and students. Students already in the roster keep their PIN. */
-export async function importData(db, parsedIn, { meta, sections, roster, details, term, taken, removeMissing, onProgress }) {
+export async function importData(db, parsedIn, { meta, sections, roster, details, term, taken, removeMissing, manager = true, onProgress }) {
   const parsed = scopeToTerm(parsedIn, term, sections, taken);   // each semester keeps its own sections, students' scores and PINs
+  if (!manager && !(meta && meta.salt)) throw new Error("The portal is not set up yet. Its manager has to import or add a student first.");
   const salt = (meta && meta.salt) || makeSalt();
   const rosterNow = roster || {};
   const now = new Date().toISOString();
 
-  unwrap(await db.from("meta").upsert({ id: 1, salt, title: details.title || "", term: details.term || "", note: details.note || "", updated: now }));
+  // the title, term and note are shared by every instructor: only the portal's manager may change them
+  if (manager) unwrap(await db.from("meta").upsert({ id: 1, salt, title: details.title || "", term: details.term || "", note: details.note || "", updated: now }));
 
   const sectionRows = parsed.sections.map((sec) => sectionRow(sec.id, mergeSection((sections || {})[sec.id], sec)));
   if (sectionRows.length) unwrap(await db.rpc("save_sections", { p_rows: sectionRows }));
@@ -570,6 +606,7 @@ export async function importData(db, parsedIn, { meta, sections, roster, details
   const live = { ...rosterNow };   // roster plus the rows made so far in this import
   const takenNo = new Set();       // student numbers already placed in this import (the next section's row is tagged)
   const foreign = await takenLoginIds(db, [...new Set(parsed.students.map((st) => safeId(st.id)))]);   // plain row ids another instructor already uses
+  const pins = (await studentPins(db, [...new Set(parsed.students.map((st) => safeId(st.id)))])) || {};   // the PIN they already have with any instructor
   for (let i = 0; i < parsed.students.length; i++) {
     const st = parsed.students[i];
     let r = resolveRow(live, st.id, st.sec, takenNo);
@@ -580,7 +617,8 @@ export async function importData(db, parsedIn, { meta, sections, roster, details
       key = r.existing.key;
       kept++;
     } else {
-      pin = r.pin || makePin();
+      const known = pins[safeId(st.id)];
+      pin = (known && known.pin) || r.pin || makePin();
       key = await recordKey(salt, r.id, pin);
       created++;
     }

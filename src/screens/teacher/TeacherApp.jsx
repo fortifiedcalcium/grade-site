@@ -126,12 +126,13 @@ export function Dashboard({ user, initialTab = "grades" }) {
   const [attempts, setAttempts] = useState(undefined);
   const [error, setError] = useState("");
   const [superUser, setSuperUser] = useState(undefined);
+  const [manager, setManager] = useState(true);   // may change the settings every instructor shares (the database checks it too)
 
   // Each instructor works with their own sections; a "super" instructor (public.admins.is_super) sees all of them.
   useEffect(() => {
     let alive = true;
-    Promise.resolve(db.from("admins").select("is_super").eq("user_id", user.id).maybeSingle())
-      .then(({ data }) => alive && setSuperUser(Boolean(data && data.is_super)))
+    Promise.resolve(db.from("admins").select("*").eq("user_id", user.id).maybeSingle())
+      .then(({ data }) => { if (!alive) return; setManager(!data || data.manager !== false); setSuperUser(Boolean(data && data.is_super)); })
       .catch(() => alive && setSuperUser(false));
     return () => { alive = false; };
   }, [db, user.id]);
@@ -158,7 +159,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
   const allSections = sections || {};
   const mine = Object.fromEntries(Object.entries(allSections).filter(([, x]) => superUser || x.owner === user.id));
   const takenIds = new Set(Object.keys(allSections).filter((id) => !mine[id]));
-  const ctx = { db, meta: meta || {}, sections: mine, takenIds, roster: roster || {}, records: records || {}, quizzes: quizzes || {}, attempts: attempts || {} };
+  const ctx = { db, manager, meta: meta || {}, sections: mine, takenIds, roster: roster || {}, records: records || {}, quizzes: quizzes || {}, attempts: attempts || {} };
 
   return (
     <main className="shell wide with-rail with-dock">
