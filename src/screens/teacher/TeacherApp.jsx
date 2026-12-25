@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Tab, TabPanel, Tabs } from "../../Tabs.jsx";
 import Icon from "../../Icon.jsx";
 import Icon3D from "../../Icon3D.jsx";
@@ -14,16 +14,18 @@ import PinsTab from "./PinsTab.jsx";
 import ImportTab from "./ImportTab.jsx";
 import QuizzesTab from "./QuizzesTab.jsx";
 import SettingsTab from "./SettingsTab.jsx";
+import { dismissDialogs } from "../../Dialog.jsx";
+import InstructorApplication from "./InstructorApplication.jsx";
 import { RetentionWarning } from "./Retention.jsx";
 
 const WHO = "remember-instructor";
 
-function SignIn() {
+function SignIn({ confirmation }) {
   const [email, setEmail] = useState(() => remembered(WHO));
   const [keep, setKeep] = useState(() => !!remembered(WHO));
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(confirmation || "");
   const [confirm, setConfirm] = useState("");
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,21 +40,19 @@ function SignIn() {
     setBusy(true);
     try {
       const creds = { email: email.trim(), password };
-      const { data, error: err } = register ? await getAuth().signUp(creds) : await getAuth().signInWithPassword(creds);
-      if (err) throw err;
-      if (!register) remember(WHO, keep, creds.email);
-      if (register) {
-        // With email confirmation on, Supabase answers an existing address with a user that has no identities
-        if (data.user && data.user.identities && data.user.identities.length === 0) throw Object.assign(new Error("exists"), { code: "user_already_exists" });
-        if (!data.session) {
-          setNotice("Account created. Check your email for the confirmation link, then sign in.");
+      const { data, error: err } = register ? await getAuth().signUp({ ...creds, options: { emailRedirectTo: window.location.origin + "/teacher" } }) : await getAuth().signInWithPassword(creds);
+      if (register && (!err || err.code === "user_already_exists" || err.code === "email_exists")) {
+        if (!data?.session) {
+          setNotice("Check your email for a confirmation link. If you already have an account, sign in.");
           setRegister(false);
           setPassword("");
           setConfirm("");
         }
+        return;
       }
+      if (err) throw err;
+      remember(WHO, keep, creds.email);
     } catch (err) {
-      console.error("Sign in failed:", err);
       setError(describeAuthError(err, register));
     } finally {
       setBusy(false);
@@ -76,20 +76,6 @@ function SignIn() {
           <a className="btn" href="/"><Icon name="back" /> Student view</a>
         </div>
       </form>
-    </main>
-  );
-}
-
-function NotAdmin({ user }) {
-  return (
-    <main className="shell narrow">
-      <div className="card">
-        <h1><Icon name="lock" size={22} /> No access yet</h1>
-        <p>This account is signed in but is not marked as an instructor. In Supabase, open the SQL Editor and run:</p>
-        <pre className="code">{`insert into public.admins (user_id)\nvalues ('${user.id}');`}</pre>
-        <p className="muted small">Then reload this page.</p>
-        <button className="btn" onClick={() => getAuth().signOut()}><Icon name="logout" /> Sign out</button>
-      </div>
     </main>
   );
 }
@@ -126,13 +112,13 @@ export function Dashboard({ user, initialTab = "grades" }) {
   const [attempts, setAttempts] = useState(undefined);
   const [error, setError] = useState("");
   const [superUser, setSuperUser] = useState(undefined);
-  const [manager, setManager] = useState(true);   // may change the settings every instructor shares (the database checks it too)
+  const [manager, setManager] = useState(false);   // may change the settings every instructor shares (the database checks it too)
 
   // Each instructor works with their own sections; a "super" instructor (public.admins.is_super) sees all of them.
   useEffect(() => {
     let alive = true;
     Promise.resolve(db.from("admins").select("*").eq("user_id", user.id).maybeSingle())
-      .then(({ data }) => { if (!alive) return; setManager(!data || data.manager !== false); setSuperUser(Boolean(data && data.is_super)); })
+      .then(({ data }) => { if (!alive) return; setManager(data?.manager === true); setSuperUser(Boolean(data && data.is_super)); })
       .catch(() => alive && setSuperUser(false));
     return () => { alive = false; };
   }, [db, user.id]);
@@ -142,12 +128,14 @@ export function Dashboard({ user, initialTab = "grades" }) {
     const offs = [
       listen(db, "meta", setMeta, onErr),
       listen(db, "sections", setSections, onErr),
-      listenEnrollments(db, setRoster, setRecords, onErr),
-      listen(db, "quizzes", setQuizzes, onErr),
-      listen(db, "attempts", setAttempts, onErr),
+      listenEnrollments(db, setRoster, setRecords, onErr, false),
+      listen(db, "quizzes", setQuizzes, onErr, 8000, false),
     ];
-    return () => offs.forEach((off) => off());
+    return () => { offs.forEach((off) => off()); dismissDialogs(); };
   }, [db]);
+
+  useEffect(() => listen(db, "attempts", setAttempts, () => setError("Could not refresh quiz attempts."),
+    tab === "quizzes" ? 2500 : 15000, false), [db, tab]);
 
   const loading = [meta, sections, roster, records, quizzes, attempts, superUser].some((x) => x === undefined);
   const [slow, setSlow] = useState(false);
@@ -187,7 +175,7 @@ export function Dashboard({ user, initialTab = "grades" }) {
       ) : tab === "pins" ? (
         <PinsTab {...ctx} user={user} />
       ) : tab === "quizzes" ? (
-        <QuizzesTab {...ctx} />
+        <QuizzesTab {...ctx} realtime={false} />
       ) : tab === "import" ? (
         <ImportTab {...ctx} />
       ) : (
@@ -198,56 +186,73 @@ export function Dashboard({ user, initialTab = "grades" }) {
   );
 }
 
-export default function TeacherApp() {
-  const [user, setUser] = useState(undefined);
+function InstructorEntry({ user }) {
   const [admin, setAdmin] = useState(undefined);
   const [checkError, setCheckError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
+  const uid = user.id;
 
   useEffect(() => {
-    const { data } = getAuth().onAuthStateChange((_event, session) => {
-      const next = session ? session.user : null;
-      // Supabase re-announces the same session (token refresh, tab focus); only a different person matters.
-      setUser((prev) => (prev && next && prev.id === next.id ? prev : next));
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-
-  const uid = user ? user.id : null;
-  useEffect(() => {
-    if (!user) return;
     let alive = true;
-    setAdmin(undefined);
-    setCheckError("");
-    isTeacher(getDb(), user)
-      .then((v) => alive && setAdmin(v))
-      .catch((err) => {
-        console.error("Access check failed:", err);
-        if (alive) setCheckError(err && err.code === "timeout" ? "The database did not answer in time." : "Could not reach the database (" + ((err && (err.code || err.message)) || "unknown error") + ").");
-      });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let pending = false;
+    const check = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const active = await isTeacher(getDb(), { id: uid });
+        if (alive) {
+          setAdmin(active);
+          setCheckError("");
+        }
+      } catch {
+        if (alive) {
+          setAdmin(undefined);
+          setCheckError("Could not verify instructor access. Check your connection and try again.");
+        }
+      } finally { pending = false; }
+    };
+    void check();
+    window.addEventListener("focus", check);
+    const timer = setInterval(() => { if (!document.hidden) void check(); }, 30000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
   }, [uid, attempt]);
 
-  if (user === undefined) return <main className="shell narrow"><Loading /></main>;
-  if (!user) return <SignIn />;
-  if (checkError) {
-    return (
-      <main className="shell narrow">
-        <div className="card">
-          <Siklab pose="worry" size={112} />
-          <h1><Icon name="alert" size={22} /> Can't check access</h1>
-          <p className="error" role="alert"><Icon name="alert" /> {checkError}</p>
-          <p className="muted small">Check your internet connection, then try again.</p>
-          <div className="row">
-            <button className="btn primary" onClick={() => setAttempt((n) => n + 1)}><Icon name="refresh" /> Try again</button>
-            <button className="btn" onClick={() => getAuth().signOut()}><Icon name="logout" /> Sign out</button>
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (checkError) return <main className="shell narrow"><section className="card">
+    <h1>Can’t check access</h1>
+    <p role="alert">{checkError}</p>
+    <div className="row">
+      <button className="btn primary" onClick={refresh}>Try again</button>
+      <button className="btn" onClick={() => getAuth().signOut()}>Sign out</button>
+    </div>
+  </section></main>;
   if (admin === undefined) return <main className="shell narrow"><Loading>Checking access…</Loading></main>;
-  if (!admin) return <NotAdmin user={user} />;
+  if (!admin) return <InstructorApplication onRefresh={refresh} />;
   return <Dashboard user={user} />;
+}
+
+export default function TeacherApp() {
+  const [user, setUser] = useState(undefined);
+  const [confirmation, setConfirmation] = useState("");
+  useEffect(() => {
+    if (window.location.pathname === "/teacher") {
+      const authReturn = new URLSearchParams(window.location.hash.slice(1));
+      if (authReturn.get("type") === "signup" || authReturn.has("error_code")) {
+        window.history.replaceState(window.history.state, "", "/teacher");
+        setConfirmation(authReturn.has("error_code")
+          ? "The confirmation link could not be used. Sign in if your account was already confirmed."
+          : "Sign in to continue with your confirmed account.");
+      }
+    }
+
+    const { data } = getAuth().onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  if (user === undefined) return <main className="shell narrow"><Loading /></main>;
+  if (!user) return <SignIn confirmation={confirmation} />;
+  return <InstructorEntry key={user.id} user={user} />;
 }

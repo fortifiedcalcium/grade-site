@@ -67,6 +67,13 @@ Deno.serve(async (req) => {
     const id = String(m?.id ?? "");
     const to = String(m?.to ?? "").trim();
     if (!EMAIL.test(to) || !m?.subject || !m?.text) { results.push({ id, ok: false, error: "Invalid message." }); continue; }
+    const active = await Promise.resolve(db.rpc("is_admin")).then(({ data }) => data === true, () => false);
+    if (!active) {
+      results.push(...messages.slice(results.length).map((remaining: any) => ({
+        id: String(remaining?.id ?? ""), ok: false, error: "Instructor access could not be verified.",
+      })));
+      break;
+    }
     try {
       const subject = (test ? "[TEST] " : "") + String(m.subject).slice(0, 200);
       const text = String(m.text).slice(0, 20000);
@@ -81,10 +88,10 @@ Deno.serve(async (req) => {
           body: JSON.stringify({ from: sender + " <" + from + ">", to: [to], reply_to: replyTo, subject, text, html }),
         });
         if (res.ok) results.push({ id, ok: true });
-        else results.push({ id, ok: false, error: ((await res.json().catch(() => ({}))) as any).message || "Mail provider error " + res.status });
+        else results.push({ id, ok: false, error: "The mail provider rejected this message." });
       }
-    } catch (e) {
-      results.push({ id, ok: false, error: String((e as Error).message || e) });
+    } catch {
+      results.push({ id, ok: false, error: "Could not send this message." });
     }
     await sleep(smtp ? 250 : 550); // stay under the provider's rate limit
   }

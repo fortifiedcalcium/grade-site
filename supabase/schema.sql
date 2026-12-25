@@ -16,7 +16,7 @@
 -- Who can do what
 --   anyone (students)   read meta, sections and subjects; read ONE student record, and only by its secret key (get_record)
 --   instructors         everything for their own sections, if their account is listed in public.admins
---   nobody from the app can write public.admins: add instructors in the SQL Editor (see the end of this file)
+--   onboarding admin   grants or revokes ordinary membership through protected operations
 
 -- ---------------------------------------------------------------- tables
 create table if not exists public.meta (
@@ -370,21 +370,9 @@ create or replace function public.is_manager() returns boolean
   select exists (select 1 from public.admins where user_id = auth.uid() and manager)
 $$;
 
--- The first instructor of a new portal is its manager.
-create or replace function public.first_manager() returns trigger
-  language plpgsql security definer set search_path = public as $$
-begin
-  if not exists (select 1 from public.admins) then new.manager := true; end if;
-  return new;
-end $$;
+-- Manager assignment is an explicit operator action. Existing assignments are preserved.
 drop trigger if exists admins_first_manager on public.admins;
-create trigger admins_first_manager before insert on public.admins for each row execute function public.first_manager();
-
--- A portal that already has instructors but no manager: the one with the most sections.
-update public.admins set manager = true
- where not exists (select 1 from public.admins where manager)
-   and user_id = (select a.user_id from public.admins a
-                   order by (select count(*) from public.sections s where s.owner = a.user_id) desc, a.user_id limit 1);
+drop function if exists public.first_manager();
 
 drop policy if exists meta_write on public.meta;
 create policy meta_write on public.meta for all to authenticated using (public.is_manager()) with check (public.is_manager());
@@ -849,7 +837,7 @@ grant execute on function public.server_time() to authenticated;
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin alter publication supabase_realtime add table public.quiz_presence; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime drop table public.quiz_presence; exception when undefined_object then null; end;
   end if;
 end $$;
 -- END LIVE STATUS
@@ -861,7 +849,7 @@ revoke execute on function
   from public, anon, authenticated;
 grant execute on function public.get_record(text), public.get_records(text[]), public.acknowledge_grade(text) to anon, authenticated;
 revoke execute on function public.is_super(), public.can_manage_section(text), public.can_manage_quiz(text), public.can_see_student(text), public.student_conflict(text, text) from public, anon, authenticated;
-grant execute on function public.is_admin(), public.is_super(), public.can_manage_section(text), public.can_manage_quiz(text), public.can_see_student(text), public.student_conflict(text, text) to authenticated;
+grant execute on function public.is_admin(), public.is_super(), public.can_manage_section(text), public.can_manage_quiz(text), public.can_see_student(text) to authenticated;
 grant execute on function
   public.require_admin(), public.set_score(text, text, jsonb), public.save_sections(jsonb), public.upsert_students(jsonb),
   public.delete_students(jsonb), public.reset_pin(text, text, text, text), public.delete_section(text),
@@ -1030,30 +1018,718 @@ begin
     begin alter publication supabase_realtime add table public.meta;          exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.subjects;      exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.sections;      exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.students;      exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.enrollments;   exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.quizzes;       exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.quiz_attempts; exception when duplicate_object then null; end;
+    -- These sources are read through RLS instead. Postgres Changes DELETE payloads bypass RLS.
+    begin alter publication supabase_realtime drop table public.students;      exception when undefined_object then null; end;
+    begin alter publication supabase_realtime drop table public.enrollments;   exception when undefined_object then null; end;
+    begin alter publication supabase_realtime drop table public.quizzes;       exception when undefined_object then null; end;
+    begin alter publication supabase_realtime drop table public.quiz_attempts; exception when undefined_object then null; end;
   end if;
 end $$;
 
--- ---------------------------------------------------------------- make an instructor
--- 1. Register on the site's instructor page (and confirm the email if Supabase asks you to).
--- 2. Run this with that email. It does nothing if the account does not exist yet.
-insert into public.admins (user_id)
-  select id from auth.users where lower(email) = lower('aedgardominic@gmail.com')
-on conflict do nothing;
+-- BEGIN INSTRUCTOR ONBOARDING
+begin;
 
--- Sections that have no owner yet belong to this account. (Only this: running this file again never gives anyone more access.)
-update public.sections set owner = (select id from auth.users where lower(email) = lower('aedgardominic@gmail.com'))
-  where owner is null;
+create schema if not exists onboarding;
+revoke all on schema onboarding from public, anon, authenticated;
 
--- Every instructor sees only the sections they own, and the students enrolled in them. Nobody is a "super" instructor unless you
--- make them one by hand, which shows them every instructor's sections, PINs and scores:
---   update public.admins set is_super = true  where user_id = (select id from auth.users where lower(email) = lower('someone@example.com'));
--- and takes it away again:
---   update public.admins set is_super = false where user_id = (select id from auth.users where lower(email) = lower('someone@example.com'));
--- The first instructor manages the settings everyone shares (title, term, note). To make someone else the manager:
---   update public.admins set manager = (user_id = (select id from auth.users where lower(email) = lower('someone@example.com')));
--- To hand a section to another instructor (for example one that was copied from theirs):
---   update public.sections set owner = (select id from auth.users where lower(email) = lower('them@example.com')) where id = 'the-section-id';
+create table if not exists onboarding.admin_identity (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table onboarding.admin_identity
+  add column if not exists granted_at timestamptz not null default '-infinity',
+  add column if not exists revoked_at timestamptz,
+  add column if not exists revision integer not null default 1 check (revision > 0);
+do $$
+begin
+  if exists (select 1 from pg_attribute where attrelid = 'onboarding.admin_identity'::regclass
+    and attname = 'singleton' and not attisdropped) then
+    -- The preexisting admin retains eligibility for sessions created before this migration.
+    alter table onboarding.admin_identity drop column singleton;
+    alter table onboarding.admin_identity add primary key (user_id),
+      drop constraint admin_identity_user_id_fkey,
+      add foreign key (user_id) references auth.users(id) on delete cascade;
+  end if;
+end $$;
+alter table onboarding.admin_identity alter column granted_at set default clock_timestamp();
+create table if not exists onboarding.activity (
+  id bigint generated always as identity primary key,
+  occurred_at timestamptz not null default clock_timestamp(),
+  actor_id uuid,
+  target_id uuid not null,
+  action text not null,
+  reason text check (char_length(reason) between 1 and 500),
+  previous_admin_id uuid
+);
+create index if not exists onboarding_activity_target_idx on onboarding.activity (target_id, id desc);
+alter table onboarding.admin_identity enable row level security;
+alter table onboarding.activity enable row level security;
+
+create or replace function public.onboarding_admin_gate() returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  claims jsonb := auth.jwt();
+  live_aal text;
+  session_started timestamptz;
+  membership_granted timestamptz;
+begin
+  select s.aal::text, s.created_at, a.granted_at into live_aal, session_started, membership_granted
+    from onboarding.admin_identity a
+    join auth.users u on u.id = a.user_id
+    join auth.sessions s on s.user_id = a.user_id
+    where a.user_id = auth.uid() and a.revoked_at is null and u.email_confirmed_at is not null
+      and s.id::text = claims->>'session_id'
+      and (s.not_after is null or s.not_after > now());
+  if not found then return 'denied'; end if;
+  if not coalesce((claims->'amr') @> '[{"method":"password"}]'::jsonb, false) then
+    return 'password';
+  end if;
+  if session_started is null or session_started <= membership_granted then return 'reauthenticate'; end if;
+  if claims->>'aal' is distinct from 'aal2' or live_aal is distinct from 'aal2' then return 'mfa'; end if;
+  return 'ready';
+end $$;
+
+create or replace function onboarding.require_admin() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.onboarding_admin_gate() is distinct from 'ready' then
+    raise exception 'Admin access required' using errcode = '42501';
+  end if;
+end $$;
+
+create or replace function public.onboarding_seed_status(p_email text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare candidate uuid; membership onboarding.admin_identity%rowtype;
+begin
+  select id into candidate from auth.users where lower(email) = lower(btrim(p_email));
+  select * into membership from onboarding.admin_identity where user_id = candidate;
+  return jsonb_build_object('candidate', candidate,
+    'linked', case when membership.revoked_at is null then membership.user_id end,
+    'revoked', membership.revoked_at is not null, 'revision', coalesce(membership.revision, 0));
+end $$;
+
+create or replace function public.onboarding_seed_link(p_email text, p_user uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from auth.users where id = p_user and lower(email) = lower(btrim(p_email)) for update;
+  if not found then raise exception 'Auth account does not match the configured email'; end if;
+  if exists (select 1 from onboarding.admin_identity where user_id = p_user and revoked_at is not null) then
+    raise exception 'Admin access was revoked. Use an explicit regrant.';
+  end if;
+  insert into onboarding.admin_identity (user_id, granted_at) values (p_user, clock_timestamp())
+    on conflict (user_id) do nothing;
+  if found then
+    insert into onboarding.activity (actor_id, target_id, action) values (auth.uid(), p_user, 'admin_granted');
+  end if;
+  return p_user;
+end $$;
+
+create or replace function public.onboarding_admin_membership_status(p_user uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select jsonb_build_object('revision', revision,
+    'status', case when revoked_at is null then 'active' else 'revoked' end)
+    from onboarding.admin_identity where user_id = p_user), jsonb_build_object('revision', 0, 'status', 'missing'))
+$$;
+
+create or replace function public.onboarding_update_admin_membership(
+  p_user uuid, p_action text, p_revision integer, p_reason text, p_email text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare target auth.users%rowtype; membership onboarding.admin_identity%rowtype; activity_action text;
+begin
+  if p_action is null or p_action not in ('revoke', 'regrant') or p_revision is null or p_revision < 1
+    or coalesce(char_length(btrim(p_reason)), 0) not between 1 and 500 then
+    raise exception 'Invalid admin membership action' using errcode = '22023';
+  end if;
+  select * into target from auth.users where id = p_user for update;
+  select * into membership from onboarding.admin_identity where user_id = p_user;
+  if membership.revision is distinct from p_revision
+    or (p_action = 'revoke' and membership.revoked_at is not null)
+    or (p_action = 'regrant' and membership.revoked_at is null) then
+    return public.onboarding_admin_membership_status(p_user) || jsonb_build_object('changed', false);
+  end if;
+  if p_action = 'regrant' and (target.email_confirmed_at is null or p_email is null
+    or lower(target.email) is distinct from lower(btrim(p_email))) then
+    raise exception 'Verified Auth account does not match the configured email' using errcode = '22023';
+  end if;
+  update onboarding.admin_identity
+    set revoked_at = case when p_action = 'revoke' then clock_timestamp() end,
+      granted_at = case when p_action = 'regrant' then clock_timestamp() else granted_at end,
+      revision = revision + 1
+    where user_id = p_user;
+  activity_action := case when p_action = 'revoke' then 'admin_revoked' else 'admin_regranted' end;
+  insert into onboarding.activity (actor_id, target_id, action, reason)
+    values (auth.uid(), p_user, activity_action, btrim(p_reason));
+  return public.onboarding_admin_membership_status(p_user) || jsonb_build_object('changed', true);
+end $$;
+
+drop function if exists public.onboarding_replace_admin(uuid, uuid, text);
+create or replace function public.onboarding_replace_admin(
+  p_previous uuid, p_next uuid, p_previous_revision integer, p_next_revision integer, p_reason text
+) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare previous_membership onboarding.admin_identity%rowtype; next_membership onboarding.admin_identity%rowtype;
+begin
+  if p_previous is null or p_next is null or p_previous = p_next
+    or coalesce(char_length(btrim(p_reason)), 0) not between 1 and 500 then
+    raise exception 'Invalid admin replacement' using errcode = '22023';
+  end if;
+  -- Match the per-account lock used by seed and revocation. Lock pairs in UUID order.
+  perform 1 from auth.users where id in (p_previous, p_next) order by id for update;
+  if not exists (select 1 from auth.users where id = p_next and email_confirmed_at is not null) then
+    raise exception 'Replacement account must be verified' using errcode = '22023';
+  end if;
+  select * into previous_membership from onboarding.admin_identity where user_id = p_previous;
+  select * into next_membership from onboarding.admin_identity where user_id = p_next;
+  if previous_membership.user_id is null or previous_membership.revoked_at is not null
+    or previous_membership.revision is distinct from p_previous_revision
+    or coalesce(next_membership.revision, 0) is distinct from p_next_revision then
+    raise exception 'Admin membership has changed';
+  end if;
+  update onboarding.admin_identity set revoked_at = clock_timestamp(), revision = revision + 1
+    where user_id = p_previous;
+  insert into onboarding.admin_identity as membership (user_id, granted_at) values (p_next, clock_timestamp())
+    on conflict (user_id) do update set revoked_at = null, granted_at = excluded.granted_at,
+      revision = membership.revision + 1 where membership.revoked_at is not null;
+  insert into onboarding.activity (actor_id, target_id, action, reason, previous_admin_id)
+    values (auth.uid(), p_next, 'admin_replaced', btrim(p_reason), p_previous);
+  delete from auth.sessions where user_id = p_previous;
+  return p_next;
+end $$;
+
+revoke all on all tables in schema onboarding from public, anon, authenticated;
+revoke execute on all functions in schema onboarding from public, anon, authenticated;
+revoke execute on function public.onboarding_admin_gate(), public.onboarding_seed_status(text),
+  public.onboarding_seed_link(text, uuid), public.onboarding_admin_membership_status(uuid),
+  public.onboarding_update_admin_membership(uuid, text, integer, text, text),
+  public.onboarding_replace_admin(uuid, uuid, integer, integer, text)
+  from public, anon, authenticated;
+grant execute on function public.onboarding_admin_gate() to authenticated;
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.onboarding_seed_status(text), public.onboarding_seed_link(text, uuid),
+      public.onboarding_admin_membership_status(uuid), public.onboarding_update_admin_membership(uuid, text, integer, text, text),
+      public.onboarding_replace_admin(uuid, uuid, integer, integer, text) to service_role;
+  end if;
+end $$;
+
+create table if not exists onboarding.instructor_access (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  suspended boolean not null,
+  revision integer not null check (revision > 0)
+);
+alter table onboarding.instructor_access enable row level security;
+create index if not exists sections_owner_idx on public.sections (owner);
+
+create or replace function public.onboarding_instructor_access(
+  p_user uuid, p_action text, p_revision integer, p_reason text
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  access_row onboarding.instructor_access%rowtype;
+  membership public.admins%rowtype;
+begin
+  perform onboarding.require_admin();
+  if p_action is null or p_action not in ('suspend', 'restore') or p_revision is null or p_revision < 0
+    or coalesce(char_length(btrim(p_reason)), 0) not between 1 and 500 then
+    raise exception 'Invalid access request' using errcode = '22023';
+  end if;
+  perform 1 from auth.users where id = p_user for update;
+  if not found then raise exception 'Instructor not found' using errcode = 'P0002'; end if;
+  select * into membership from public.admins where user_id = p_user for update;
+  select * into access_row from onboarding.instructor_access where user_id = p_user;
+  if coalesce(access_row.revision, 0) <> p_revision then
+    return jsonb_build_object('changed', false);
+  end if;
+  if coalesce(membership.manager or membership.is_super, false) then
+    raise exception 'Privileged instructor access is managed by the operator' using errcode = '42501';
+  end if;
+  if p_action = 'suspend' and membership.user_id is not null and not coalesce(access_row.suspended, false) then
+    delete from public.admins where user_id = p_user;
+  elsif p_action = 'restore' and access_row.suspended and membership.user_id is null then
+    insert into public.admins (user_id, manager, is_super) values (p_user, false, false);
+  else
+    return jsonb_build_object('changed', false);
+  end if;
+  insert into onboarding.instructor_access (user_id, suspended, revision)
+    values (p_user, p_action = 'suspend', p_revision + 1)
+    on conflict (user_id) do update set suspended = excluded.suspended, revision = excluded.revision;
+  insert into onboarding.activity (actor_id, target_id, action, reason)
+    values (auth.uid(), p_user, case p_action when 'suspend' then 'suspended' else 'restored' end, btrim(p_reason));
+  return jsonb_build_object('changed', true);
+end $$;
+
+revoke all on onboarding.instructor_access from public, anon, authenticated;
+revoke execute on function public.onboarding_instructor_access(uuid, text, integer, text) from public, anon, authenticated;
+grant execute on function public.onboarding_instructor_access(uuid, text, integer, text) to authenticated;
+
+create table if not exists onboarding.applications (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text check (char_length(full_name) between 1 and 120),
+  unit text check (char_length(unit) between 1 and 120),
+  email text,
+  status text not null check (status in ('pending', 'approved', 'declined', 'returned')),
+  applicant_reason text check (char_length(applicant_reason) between 1 and 500),
+  submitted_at timestamptz not null default clock_timestamp(),
+  updated_at timestamptz not null default clock_timestamp(),
+  revision integer not null default 1 check (revision > 0),
+  expired_at timestamptz
+);
+create index if not exists onboarding_applications_queue_idx on onboarding.applications (status, submitted_at, user_id);
+alter table onboarding.applications enable row level security;
+revoke all on onboarding.applications from public, anon, authenticated;
+
+create or replace function public.onboarding_application_status() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  verified_email text;
+  app onboarding.applications%rowtype;
+  access_state text := 'applicant';
+begin
+  select email into verified_email from auth.users where id = auth.uid() and email_confirmed_at is not null;
+  select * into app from onboarding.applications where user_id = auth.uid();
+  if exists (select 1 from onboarding.instructor_access where user_id = auth.uid() and suspended) then
+    access_state := 'suspended';
+  elsif public.is_admin() then
+    access_state := 'active';
+  elsif verified_email is null then
+    access_state := 'unverified';
+  end if;
+  return jsonb_build_object('access', access_state, 'email', verified_email, 'status', app.status,
+    'full_name', app.full_name, 'unit', app.unit, 'revision', app.revision, 'reason', app.applicant_reason);
+end $$;
+
+create or replace function public.onboarding_submit_application(p_name text, p_unit text, p_revision integer default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  applicant uuid := auth.uid();
+  verified_email text;
+  app onboarding.applications%rowtype;
+  activity_action text;
+begin
+  select email into verified_email from auth.users
+    where id = applicant and email_confirmed_at is not null for update;
+  if verified_email is null or public.is_admin()
+    or exists (select 1 from onboarding.instructor_access where user_id = applicant and suspended) then
+    raise exception 'Application unavailable for this account' using errcode = '42501';
+  end if;
+  select * into app from onboarding.applications where user_id = applicant for update;
+  if (app.user_id is not null and (app.status <> 'returned' or app.revision is distinct from p_revision))
+    or (app.user_id is null and p_revision is not null) then
+    return public.onboarding_application_status();
+  end if;
+  if coalesce(char_length(btrim(p_name)), 0) not between 1 and 120
+    or coalesce(char_length(btrim(p_unit)), 0) not between 1 and 120 then
+    raise exception 'Enter a full name and a department or unit' using errcode = '22023';
+  end if;
+  if app.user_id is null then
+    insert into onboarding.applications (user_id, full_name, unit, email, status)
+      values (applicant, btrim(p_name), btrim(p_unit), verified_email, 'pending');
+    activity_action := 'submitted';
+  else
+    update onboarding.applications set full_name = btrim(p_name), unit = btrim(p_unit), email = verified_email,
+      status = 'pending', applicant_reason = null, submitted_at = clock_timestamp(), updated_at = clock_timestamp(),
+      revision = revision + 1, expired_at = null where user_id = applicant;
+    activity_action := 'resubmitted';
+  end if;
+  insert into onboarding.activity (actor_id, target_id, action) values (applicant, applicant, activity_action);
+  return public.onboarding_application_status();
+end $$;
+
+revoke execute on function public.onboarding_application_status(), public.onboarding_submit_application(text, text, integer)
+  from public, anon, authenticated;
+grant execute on function public.onboarding_application_status(), public.onboarding_submit_application(text, text, integer)
+  to authenticated;
+
+create or replace function public.onboarding_list_applications(p_status text, p_search text, p_page integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare items jsonb; pending integer;
+begin
+  perform onboarding.require_admin();
+  if p_status is null or p_status not in ('all', 'pending', 'approved', 'declined', 'returned')
+    or p_page is null or p_page not between 0 and 3999 or coalesce(char_length(p_search), 0) > 120 then
+    raise exception 'Invalid application filters' using errcode = '22023';
+  end if;
+  p_search := lower(btrim(coalesce(p_search, '')));
+  select count(*)::integer into pending from onboarding.applications where status = 'pending';
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.submitted_at, q.user_id), '[]'::jsonb) into items
+    from (
+      select user_id, full_name, unit, email, status, submitted_at
+      from onboarding.applications
+      where (p_status = 'all' or status = p_status)
+        and (p_search = '' or strpos(lower(full_name), p_search) > 0 or strpos(lower(email), p_search) > 0)
+      order by submitted_at, user_id limit 26 offset p_page * 25
+    ) q;
+  return jsonb_build_object('items', items, 'pending', pending);
+end $$;
+
+create or replace function onboarding.activity_page(p_target uuid, p_application_only boolean, p_page integer)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]'::jsonb)
+  from (
+    select a.id, a.occurred_at, a.action, a.reason,
+      coalesce(actor.email, a.actor_id::text, 'Deployment operator') as actor,
+      coalesce(target.email, a.target_id::text) as target
+    from onboarding.activity a
+    left join auth.users actor on actor.id = a.actor_id
+    left join auth.users target on target.id = a.target_id
+    where (p_target is null or a.target_id = p_target)
+      and (not p_application_only or a.action in ('submitted', 'resubmitted', 'approved', 'declined', 'returned', 'reopened'))
+    order by a.id desc limit 26 offset p_page * 25
+  ) q
+$$;
+
+create or replace function public.onboarding_application_detail(p_user uuid, p_history_page integer default 0)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare detail jsonb;
+begin
+  perform onboarding.require_admin();
+  if p_user is null or p_history_page is null or p_history_page not between 0 and 3999 then
+    raise exception 'Invalid application request' using errcode = '22023';
+  end if;
+  select jsonb_build_object('user_id', a.user_id, 'full_name', a.full_name, 'unit', a.unit,
+    'email', a.email, 'status', a.status, 'submitted_at', a.submitted_at, 'revision', a.revision,
+    'reason', a.applicant_reason,
+    'email_changed', u.email_confirmed_at is null or lower(u.email) is distinct from lower(a.email),
+    'history', onboarding.activity_page(a.user_id, true, p_history_page))
+    into detail from onboarding.applications a join auth.users u on u.id = a.user_id
+    where a.user_id = p_user;
+  return detail;
+end $$;
+
+create or replace function public.onboarding_decide_application(p_user uuid, p_action text, p_revision integer, p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  app onboarding.applications%rowtype;
+  target auth.users%rowtype;
+  next_status text;
+  reason text := nullif(btrim(p_reason), '');
+  activity_action text;
+  email_changed boolean;
+begin
+  perform onboarding.require_admin();
+  if p_action is null or p_action not in ('approve', 'decline', 'return', 'reopen')
+    or p_revision is null or p_revision < 1 or coalesce(char_length(reason), 0) > 500
+    or (p_action = 'decline' and reason is null) then
+    raise exception 'Invalid decision' using errcode = '22023';
+  end if;
+  select * into target from auth.users where id = p_user for update;
+  if not found then raise exception 'Applicant not found' using errcode = 'P0002'; end if;
+  select * into app from onboarding.applications where user_id = p_user for update;
+  if not found then raise exception 'Application not found' using errcode = 'P0002'; end if;
+  if app.revision <> p_revision
+    or app.status <> (case p_action when 'reopen' then 'declined' else 'pending' end) then
+    return jsonb_build_object('changed', false, 'status', app.status);
+  end if;
+  email_changed := target.email_confirmed_at is null or lower(target.email) is distinct from lower(app.email);
+  if (p_action = 'approve' and email_changed) or (p_action = 'return' and not email_changed) then
+    return jsonb_build_object('changed', false, 'email_changed', email_changed, 'status', app.status);
+  end if;
+  case p_action
+    when 'approve' then
+      if exists (select 1 from onboarding.instructor_access where user_id = p_user and suspended)
+        or exists (select 1 from public.admins where user_id = p_user) then
+        return jsonb_build_object('changed', false, 'status', app.status);
+      end if;
+      insert into public.admins (user_id, manager, is_super) values (p_user, false, false);
+      next_status := 'approved'; activity_action := 'approved'; reason := null;
+    when 'decline' then
+      next_status := 'declined'; activity_action := 'declined';
+    when 'return' then
+      next_status := 'returned'; activity_action := 'returned';
+      reason := coalesce(reason, 'Verify your current email address and resubmit your application.');
+    when 'reopen' then
+      next_status := 'returned'; activity_action := 'reopened';
+      reason := coalesce(reason, 'Review and resubmit your application.');
+  end case;
+  update onboarding.applications set status = next_status, applicant_reason = reason,
+    updated_at = clock_timestamp(), revision = revision + 1 where user_id = p_user;
+  insert into onboarding.activity (actor_id, target_id, action, reason)
+    values (auth.uid(), p_user, activity_action, reason);
+  return jsonb_build_object('changed', true, 'status', next_status);
+end $$;
+
+create or replace function public.onboarding_list_instructors(p_page integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare items jsonb;
+begin
+  perform onboarding.require_admin();
+  if p_page is null or p_page not between 0 and 3999 then
+    raise exception 'Invalid page' using errcode = '22023';
+  end if;
+  with members as (
+    select user_id from public.admins
+    union
+    select user_id from onboarding.instructor_access where suspended
+  ), page as (
+    select u.id as user_id, u.email, a.full_name, coalesce(s.suspended, false) as suspended,
+      coalesce(s.revision, 0) as revision, coalesce(m.manager or m.is_super, false) as privileged
+    from members x
+    join auth.users u on u.id = x.user_id
+    left join public.admins m on m.user_id = u.id
+    left join onboarding.instructor_access s on s.user_id = u.id
+    left join onboarding.applications a on a.user_id = u.id
+    order by lower(u.email), u.id limit 26 offset p_page * 25
+  )
+  select coalesce(jsonb_agg(to_jsonb(q) order by lower(q.email), q.user_id), '[]'::jsonb) into items
+    from (select page.*, (select count(*) from public.sections where owner = page.user_id) as sections from page) q;
+  return jsonb_build_object('items', items);
+end $$;
+
+create or replace function public.onboarding_list_activity(p_page integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform onboarding.require_admin();
+  if p_page is null or p_page not between 0 and 3999 then
+    raise exception 'Invalid page' using errcode = '22023';
+  end if;
+  return jsonb_build_object('items', onboarding.activity_page(null, false, p_page));
+end $$;
+
+revoke execute on function onboarding.activity_page(uuid, boolean, integer) from public, anon, authenticated;
+revoke execute on function public.onboarding_list_applications(text, text, integer),
+  public.onboarding_application_detail(uuid, integer), public.onboarding_decide_application(uuid, text, integer, text),
+  public.onboarding_list_instructors(integer), public.onboarding_list_activity(integer)
+  from public, anon, authenticated;
+grant execute on function public.onboarding_list_applications(text, text, integer),
+  public.onboarding_application_detail(uuid, integer), public.onboarding_decide_application(uuid, text, integer, text),
+  public.onboarding_list_instructors(integer), public.onboarding_list_activity(integer) to authenticated;
+
+-- Each admin has one pending grant. Keep the lookup limit independent of the tab and request.
+create table if not exists onboarding.admin_grant_limits (
+  actor_id uuid primary key references auth.users(id) on delete cascade,
+  window_started_at timestamptz not null,
+  attempts integer not null check (attempts between 1 and 10)
+);
+create table if not exists onboarding.admin_grant_requests (
+  actor_id uuid primary key references auth.users(id) on delete cascade,
+  request_id uuid not null unique,
+  session_id uuid not null,
+  target_id uuid not null,
+  email_digest bytea,
+  requested_at timestamptz not null,
+  challenge_id uuid unique,
+  bound_at timestamptz,
+  preceding_totp numeric,
+  reason_digest bytea,
+  completed_at timestamptz,
+  check (actor_id <> target_id)
+);
+alter table onboarding.admin_grant_limits enable row level security;
+alter table onboarding.admin_grant_requests enable row level security;
+revoke all on onboarding.admin_grant_limits, onboarding.admin_grant_requests from public, anon, authenticated;
+
+create or replace function onboarding.totp_timestamp() returns numeric
+language plpgsql stable set search_path = '' as $$
+begin
+  return (select max(case when method->>'method' = 'totp' and jsonb_typeof(method->'timestamp') = 'number'
+      then (method->>'timestamp')::numeric end)
+    from jsonb_array_elements(
+      case when jsonb_typeof(auth.jwt()->'amr') = 'array' then auth.jwt()->'amr' else '[]'::jsonb end
+    ) as method);
+end $$;
+revoke execute on function onboarding.totp_timestamp() from public, anon, authenticated;
+
+create or replace function public.onboarding_prepare_admin_grant(p_email text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  lookup_time timestamptz;
+  email_input text := lower(btrim(p_email));
+  matches uuid[];
+  target uuid;
+  request uuid := gen_random_uuid();
+begin
+  perform onboarding.require_admin();
+  perform 1 from auth.users where id = actor for update;
+  perform onboarding.require_admin();
+  lookup_time := clock_timestamp();
+
+  insert into onboarding.admin_grant_limits as limits (actor_id, window_started_at, attempts)
+    values (actor, lookup_time, 1)
+    on conflict (actor_id) do update set
+      window_started_at = case when limits.window_started_at <= lookup_time - interval '5 minutes'
+        then lookup_time else limits.window_started_at end,
+      attempts = case when limits.window_started_at <= lookup_time - interval '5 minutes'
+        then 1 else limits.attempts + 1 end
+    where limits.window_started_at <= lookup_time - interval '5 minutes' or limits.attempts < 10;
+  if not found then return jsonb_build_object('status', 'rate_limited'); end if;
+
+  delete from onboarding.admin_grant_requests where actor_id = actor;
+  if email_input is null or char_length(email_input) > 254
+    or email_input !~ '^[^[:space:]@,;<>]+@[^[:space:]@,;<>]+\.[^[:space:]@,;<>]+$' then
+    return jsonb_build_object('status', 'ineligible');
+  end if;
+  select array(select u.id from auth.users u where lower(u.email) = email_input limit 2) into matches;
+  if cardinality(matches) = 0 then return jsonb_build_object('status', 'not_found'); end if;
+  if cardinality(matches) <> 1 then return jsonb_build_object('status', 'ineligible'); end if;
+  target := matches[1];
+  if target = actor or exists (select 1 from onboarding.admin_identity where user_id = target and revoked_at is not null) then
+    return jsonb_build_object('status', 'ineligible');
+  end if;
+  if not exists (select 1 from auth.users where id = target and email_confirmed_at is not null) then
+    return jsonb_build_object('status', 'email_unverified');
+  end if;
+  if exists (select 1 from onboarding.admin_identity where user_id = target) then
+    return jsonb_build_object('status', 'already_admin');
+  end if;
+
+  insert into onboarding.admin_grant_requests (actor_id, request_id, session_id, target_id, email_digest, requested_at)
+    values (actor, request, (auth.jwt()->>'session_id')::uuid, target, sha256(convert_to(email_input, 'UTF8')), lookup_time);
+  return jsonb_build_object('status', 'ready', 'email', email_input, 'request_id', request);
+end $$;
+
+create or replace function public.onboarding_bind_admin_grant(p_request uuid, p_challenge uuid, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  grant_request onboarding.admin_grant_requests%rowtype;
+  reason_input text := btrim(p_reason);
+  reason_hash bytea;
+  bind_time timestamptz;
+begin
+  perform onboarding.require_admin();
+  if coalesce(char_length(reason_input), 0) not between 1 and 500 then
+    raise exception 'Enter a reason for granting admin access' using errcode = '22023';
+  end if;
+  reason_hash := sha256(convert_to(reason_input, 'UTF8'));
+  perform 1 from auth.users where id = actor for update;
+  perform onboarding.require_admin();
+  select * into grant_request from onboarding.admin_grant_requests
+    where actor_id = actor and request_id = p_request and session_id::text = auth.jwt()->>'session_id' for update;
+  bind_time := clock_timestamp();
+  if not found or grant_request.completed_at is not null or grant_request.requested_at <= bind_time - interval '5 minutes' then
+    return jsonb_build_object('status', 'request_expired');
+  end if;
+
+  if not exists (
+    select 1 from auth.mfa_challenges c join auth.mfa_factors f on f.id = c.factor_id
+    where c.id = p_challenge and f.user_id = actor and f.factor_type = 'totp' and f.status = 'verified'
+      and c.created_at >= grant_request.requested_at and c.created_at <= bind_time and c.verified_at is null
+  ) then return jsonb_build_object('status', 'challenge_invalid'); end if;
+  if grant_request.challenge_id is not null then
+    return jsonb_build_object('status', case when grant_request.challenge_id = p_challenge
+      and grant_request.reason_digest = reason_hash then 'bound' else 'challenge_invalid' end);
+  end if;
+  update onboarding.admin_grant_requests set
+    challenge_id = p_challenge, bound_at = bind_time,
+    preceding_totp = onboarding.totp_timestamp(), reason_digest = reason_hash
+    where actor_id = actor;
+  return jsonb_build_object('status', 'bound');
+end $$;
+
+create or replace function public.onboarding_complete_admin_grant(p_request uuid, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  target uuid;
+  grant_request onboarding.admin_grant_requests%rowtype;
+  reason_input text := btrim(p_reason);
+  decision_time timestamptz;
+  totp_time numeric;
+  grant_status text;
+begin
+  perform onboarding.require_admin();
+  if coalesce(char_length(reason_input), 0) not between 1 and 500 then
+    raise exception 'Enter a reason for granting admin access' using errcode = '22023';
+  end if;
+  select target_id into target from onboarding.admin_grant_requests
+    where actor_id = actor and request_id = p_request and session_id::text = auth.jwt()->>'session_id';
+  if not found then return jsonb_build_object('status', 'request_expired'); end if;
+
+  -- Match the Auth row locks used by operator grants and revocations.
+  perform 1 from auth.users where id in (actor, target) order by id for update;
+  perform onboarding.require_admin();
+  select * into grant_request from onboarding.admin_grant_requests
+    where actor_id = actor and request_id = p_request and session_id::text = auth.jwt()->>'session_id' for update;
+  decision_time := clock_timestamp();
+  if not found or grant_request.requested_at <= decision_time - interval '5 minutes' then
+    return jsonb_build_object('status', 'request_expired');
+  end if;
+  if grant_request.completed_at is not null then
+    return jsonb_build_object('status', case when exists (
+      select 1 from onboarding.admin_identity where user_id = target and revoked_at is null
+    ) then 'already_admin' else 'request_expired' end);
+  end if;
+  if grant_request.challenge_id is null then return jsonb_build_object('status', 'mfa_required'); end if;
+  if grant_request.reason_digest is distinct from sha256(convert_to(reason_input, 'UTF8')) then
+    return jsonb_build_object('status', 'request_expired');
+  end if;
+
+  -- Auth stores challenge verification with sub-second precision and signs AMR in whole seconds.
+  -- Require a new AMR entry from this session that matches the bound challenge's verification.
+  totp_time := onboarding.totp_timestamp();
+  if totp_time is null or totp_time <= coalesce(grant_request.preceding_totp, -1) or not exists (
+    select 1 from auth.mfa_challenges c
+    join auth.mfa_factors f on f.id = c.factor_id
+    join auth.sessions s on s.id = grant_request.session_id and s.user_id = actor and s.factor_id = f.id
+    where c.id = grant_request.challenge_id and f.user_id = actor and f.factor_type = 'totp' and f.status = 'verified'
+      and c.verified_at >= grant_request.bound_at and c.verified_at <= decision_time
+      and totp_time between floor(extract(epoch from c.verified_at)) and ceil(extract(epoch from c.verified_at))
+  ) then return jsonb_build_object('status', 'mfa_required'); end if;
+
+  if not exists (select 1 from auth.users where id = target and email_confirmed_at is not null
+      and sha256(convert_to(lower(email), 'UTF8')) = grant_request.email_digest)
+    or exists (select 1 from onboarding.admin_identity where user_id = target and revoked_at is not null) then
+    grant_status := 'ineligible';
+  else
+    insert into onboarding.admin_identity (user_id, granted_at) values (target, clock_timestamp())
+      on conflict (user_id) do nothing;
+    if found then
+      insert into onboarding.activity (actor_id, target_id, action, reason)
+        values (actor, target, 'admin_granted', reason_input);
+      grant_status := 'granted';
+    else
+      grant_status := 'already_admin';
+    end if;
+  end if;
+  update onboarding.admin_grant_requests set completed_at = clock_timestamp(), email_digest = null, reason_digest = null
+    where actor_id = actor;
+  return jsonb_build_object('status', grant_status);
+end $$;
+
+revoke execute on function public.onboarding_prepare_admin_grant(text), public.onboarding_bind_admin_grant(uuid, uuid, text),
+  public.onboarding_complete_admin_grant(uuid, text) from public, anon, authenticated;
+grant execute on function public.onboarding_prepare_admin_grant(text), public.onboarding_bind_admin_grant(uuid, uuid, text),
+  public.onboarding_complete_admin_grant(uuid, text) to authenticated;
+
+create table if not exists onboarding.retention_policy (
+  singleton boolean primary key default true check (singleton),
+  application_days integer not null check (application_days between 1 and 36500),
+  activity_days integer not null check (activity_days between 1 and 36500)
+);
+alter table onboarding.retention_policy enable row level security;
+revoke all on onboarding.retention_policy from public, anon, authenticated;
+
+create or replace function public.onboarding_configure_retention(p_application_days integer, p_activity_days integer)
+returns void language sql security definer set search_path = '' as $$
+  insert into onboarding.retention_policy (application_days, activity_days)
+    values (p_application_days, p_activity_days)
+    on conflict (singleton) do update
+    set application_days = excluded.application_days, activity_days = excluded.activity_days
+$$;
+
+create or replace function public.onboarding_expire() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare policy onboarding.retention_policy%rowtype; applications integer; history integer;
+begin
+  select * into policy from onboarding.retention_policy;
+  if not found then raise exception 'Set the approved onboarding retention periods first'; end if;
+  delete from onboarding.admin_grant_requests where requested_at <= clock_timestamp() - interval '5 minutes';
+  delete from onboarding.admin_grant_limits where window_started_at <= clock_timestamp() - interval '5 minutes';
+  -- Preserve only the state needed to enforce one application per Auth account.
+  update onboarding.applications set full_name = null, unit = null, email = null, applicant_reason = null,
+    status = case when status = 'pending' then 'returned' else status end,
+    expired_at = now(), revision = revision + 1
+    where expired_at is null and updated_at < now() - make_interval(days => policy.application_days);
+  get diagnostics applications = row_count;
+  delete from onboarding.activity where occurred_at < now() - make_interval(days => policy.activity_days);
+  get diagnostics history = row_count;
+  return jsonb_build_object('applications', applications, 'activity', history);
+end $$;
+
+revoke execute on function public.onboarding_configure_retention(integer, integer), public.onboarding_expire()
+  from public, anon, authenticated;
+
+commit;
+-- END INSTRUCTOR ONBOARDING

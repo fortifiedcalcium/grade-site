@@ -38,7 +38,7 @@ beforeAll(async () => {
       ('${TEACHER2}', 'teacher2@example.com'), ('${SUPER}', 'super@example.com');
   `);
   await pg.exec(fs.readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8"));
-  await pg.exec(`insert into public.admins (user_id) values ('${ADMIN}'), ('${TEACHER2}')`);
+  await pg.exec(`insert into public.admins (user_id, manager) values ('${ADMIN}', true), ('${TEACHER2}', false)`);
   await pg.exec(`insert into public.admins (user_id, is_super) values ('${SUPER}', true)`);
   await pg.exec(`
     insert into public.meta (id, title, salt) values (1, 'Grades', 'salt');
@@ -478,7 +478,7 @@ describe("two instructors teaching the same student", () => {
 describe("the settings every instructor shares", () => {
   const meta = async () => (await pg.query("select title, term, note, salt from public.meta")).rows[0];
   const managers = async () => { await pg.exec("reset role"); return (await pg.query("select user_id from public.admins where manager")).rows.map((r) => r.user_id); };
-  it("the first instructor manages the portal, and later ones (even a super one) do not", async () => {
+  it("only the instructor explicitly assigned by the operator manages the portal", async () => {
     expect(await managers()).toEqual([ADMIN]);
   });
   it("only the manager can change them; the others still read them", async () => {
@@ -509,14 +509,14 @@ describe("the settings every instructor shares", () => {
     await pg.exec(sql.slice(sql.indexOf("-- BEGIN PORTAL MANAGER"), sql.indexOf("-- END PORTAL MANAGER")));
     expect(await managers()).toEqual([ADMIN]);
   });
-  it("in a portal that already has instructors, the one with the most sections becomes the manager", async () => {
+  it("does not promote an instructor on a schema rerun when there is no manager", async () => {
     await pg.exec("reset role");
     await pg.exec(`begin; update public.admins set manager = false;
       insert into public.sections (id, name, owner) select 'many' || n, 'Many', '${TEACHER2}' from generate_series(1, 30) n`);
     try {
       const sql = fs.readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
       await pg.exec(sql.slice(sql.indexOf("-- BEGIN PORTAL MANAGER"), sql.indexOf("-- END PORTAL MANAGER")));
-      expect(await managers()).toEqual([TEACHER2]);
+      expect(await managers()).toEqual([]);
     } finally { await pg.exec("rollback"); }
   });
 });

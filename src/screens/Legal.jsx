@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import Icon from "../Icon.jsx";
+import { onboardingSupportEmail } from "../lib/onboarding.js";
 
 /* The privacy notice and the terms of use. The notice covers what section 16(b) of the Data Privacy Act of 2012 (RA 10173) asks for:
    what is kept, why, how, who receives it, who is responsible, for how long, and the student's rights.
    KEEP IT TRUE: when the portal starts to store, share or record something else, change this page and its date with it. */
 const UPDATED = "December 24, 2026";
+const APPLICATION_DAYS = Number(process.env.NEXT_PUBLIC_ALAB_APPLICATION_RETENTION_DAYS);
+const HISTORY_DAYS = Number(process.env.NEXT_PUBLIC_ALAB_ACTIVITY_RETENTION_DAYS);
 const CONTACT = "bulsucictgradeviewer@gmail.com";
 const DPA = "https://www.lawphil.net/statutes/repacts/ra2012/ra_10173_2012.html";
 const CYBER = "https://www.lawphil.net/statutes/repacts/ra2012/ra_10175_2012.html";
@@ -16,7 +19,7 @@ function Privacy() {
   return (
     <>
       <h1>Privacy Notice</h1>
-      <p className="muted small">Last updated {UPDATED}</p>
+      <p className="muted small">Last updated December 25, 2026</p>
       <p>This notice explains what the ALAB Student Portal keeps about you, why, and what you can do about it. It follows the <Out href={DPA}>Data Privacy Act of 2012 (Republic Act No. 10173)</Out>.</p>
 
       <h2>Who is responsible</h2>
@@ -56,6 +59,15 @@ function Privacy() {
       <h2>How long it is kept</h2>
       <p>One year after the semester ends, to allow for grade questions and completion of incomplete grades. The portal then deletes the section automatically, along with its scores, PINs, quizzes and answers. Your name, student number, email and picture are deleted with it, unless you are still in another section.</p>
       <p>Your instructor can delete a section earlier, or keep it a little longer while a grade question or an incomplete grade is still open. A section that was changed recently is also kept until it has not been used for 30 days.</p>
+
+      <h2>Instructor applications</h2>
+      <p>When you apply for instructor access, ALAB keeps your full name, verified email address, department or unit, application status and decision reason. Designated onboarding administrators use this information to review eligibility and manage instructor access. Access history records who acted, when, what they changed and any reason entered.</p>
+      {Number.isInteger(APPLICATION_DAYS) && APPLICATION_DAYS > 0 && Number.isInteger(HISTORY_DAYS) && HISTORY_DAYS > 0
+        ? <p>Application details are kept for {APPLICATION_DAYS} days after the latest submission or decision. Activity records are kept for {HISTORY_DAYS} days after each event. The account and the application and access status stay while the account exists.</p>
+        : <p>Ask the portal operator about the retention periods for application details and access activity.</p>}
+      <p>For help with an instructor application, contact {onboardingSupportEmail
+        ? <a href={"mailto:" + onboardingSupportEmail}>{onboardingSupportEmail}</a>
+        : "your department"}.</p>
 
       <h2>What stays on your device</h2>
       <p>Your browser remembers your color theme, your accessibility options and that you have seen the tour. If you tick "Remember me", it also keeps your student number, but never your PIN; sign in without the tick to remove it. It keeps a copy of your answers while a quiz is open so you do not lose them. While you are signed in, this browser tab also holds the private key that opens your record, but not your PIN, so a refresh does not sign you out. It is removed when you press Sign out, when you close the tab, or after 30 minutes without activity (a quiz in progress counts as activity). Some browsers can reopen a tab you closed, so on a shared device always press Sign out. The portal has no advertising or tracking cookies.</p>
