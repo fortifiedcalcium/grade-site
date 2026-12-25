@@ -239,7 +239,7 @@ const MAX_SCOPED = 50;       // more changed rows than this and the whole table 
    arriving close together share one read. The reads run one at a time, so a late answer cannot overwrite a newer one. A slow
    refresh is a safety net in case realtime is off or the connection drops; it is skipped while the page is in the background.
    Returns a function that stops listening. */
-export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
+export function listen(db, path, onValueCb, onError, pollMs = POLL_MS, realtime = true) {
   const src = SOURCES[path];
   let rows = new Map();
   let alive = true;
@@ -291,16 +291,19 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     soon();
   };
 
-  let channel = db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
-  channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
-    if (src.reload) return changed(p.eventType === "DELETE" ? p.old : p.new);
-    const apply = () => { if (p.eventType === "DELETE") rows.delete(pkOf(p.old)); else rows.set(pkOf(p.new), p.new); };
-    if (running) patches.push(apply);
-    apply();
-    emit();
-  });
-  (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });
-  channel.subscribe((status) => { if (status === "SUBSCRIBED") { full = true; soon(); } });
+  let channel;
+  if (realtime) {
+    channel = db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
+    channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
+      if (src.reload) return changed(p.eventType === "DELETE" ? p.old : p.new);
+      const apply = () => { if (p.eventType === "DELETE") rows.delete(pkOf(p.old)); else rows.set(pkOf(p.new), p.new); };
+      if (running) patches.push(apply);
+      apply();
+      emit();
+    });
+    (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });
+    channel.subscribe((status) => { if (status === "SUBSCRIBED") { full = true; soon(); } });
+  }
 
   flush();
   const poll = setInterval(() => {
@@ -312,14 +315,14 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     alive = false;
     clearInterval(poll);
     clearTimeout(timer);
-    db.removeChannel(channel);
+    if (channel) db.removeChannel(channel);
   };
 }
 
 /* The roster and the records come from the same table, so they are read once and split, instead of the table being read twice
    for every change. Returns a function that stops listening. */
-export function listenEnrollments(db, onRoster, onRecords, onError) {
-  return listen(db, "enrollments", (v) => { onRoster(v.roster); onRecords(v.records); }, onError);
+export function listenEnrollments(db, onRoster, onRecords, onError, realtime = true) {
+  return listen(db, "enrollments", (v) => { onRoster(v.roster); onRecords(v.records); }, onError, realtime ? POLL_MS : 5000, realtime);
 }
 
 /* How far ahead of this computer the server's clock is, in ms (0 when it cannot be asked). */

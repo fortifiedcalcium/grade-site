@@ -23,7 +23,8 @@ beforeAll(async () => {
     insert into auth.users values ('${ADMIN}', 'a@example.com'), ('${OTHER}', 'b@example.com');`);
   await pg.exec(before + after);
   await pg.exec("--" + part);
-  await pg.exec("--" + part);   // safe to run again
+  await pg.exec("alter publication supabase_realtime add table public.quiz_presence");
+  await pg.exec("--" + part);   // removes the old publication on upgrade
   await pg.exec(`insert into public.admins (user_id) values ('${ADMIN}'), ('${OTHER}');
     insert into public.sections (id, name, owner) values ('s', 'S', '${ADMIN}');
     insert into public.students (student_no, name) values ('1', 'Ana'), ('2', 'Ben');
@@ -63,9 +64,9 @@ describe("live quiz status in the database", () => {
     await as("authenticated", ADMIN);
     expect(Math.abs(Number((await pg.query("select public.server_time() as t")).rows[0].t) - Date.now())).toBeLessThan(60000);
   });
-  it("is part of the live updates", async () => {
+  it("removes quiz presence from the Realtime publication", async () => {
     await as(null);
-    expect((await pg.query("select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'quiz_presence'")).rows).toHaveLength(1);
+    expect((await pg.query("select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'quiz_presence'")).rows).toHaveLength(0);
   });
   it("is gone once the quiz is submitted, and a late check-in does not bring it back", async () => {
     await as("anon");
