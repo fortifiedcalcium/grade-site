@@ -3,7 +3,8 @@
      final grade     = sum of category points, rounded to 2 decimals
      equivalent      = row of the grade equivalent table with the largest minimum <= final grade
      remarks         = Passed when the equivalent is at or below the passing equivalent (3.00), else Failed
-   Blank scores count as 0, exactly like the spreadsheet. */
+   Blank scores count as 0, exactly like the spreadsheet.
+   A final exam marked with text (INC, DRP) has no final grade: it stays pending, and `mark` is what the instructor wrote. */
 
 export const DEFAULT_SCALE_NOTE = "Based on BOR #233, s.2024";
 export const DEFAULT_SCALE = [
@@ -57,10 +58,13 @@ export function computeGrade(scheme, scores) {
   const total = round2(cats.reduce((a, c) => a + c.pts, 0));
   const finalCat = cats.find((c) => c.id === scheme.finalCategory);
   const finalRecorded = finalCat ? finalCat.entered > 0 : true;
-  const pending = Boolean(scheme.holdFinal) && !finalRecorded;
+  const words = finalCat ? ((scheme.categories || []).find((c) => c.id === scheme.finalCategory).items || []).map((i) => s[i.k]).filter((v) => hasValue(v) && !isNum(v)).map((v) => v.trim().toUpperCase()) : [];
+  const mark = words.find((v) => /[A-Z]/.test(v) && v.length <= 8) || null;
+  const pending = words.length > 0 || (Boolean(scheme.holdFinal) && !finalRecorded);
   const equiv = lookupEquivalent(scheme.scale, total);
   const passEquiv = isNum(scheme.passEquiv) ? scheme.passEquiv : 3;
-  return { cats, total, equiv, remarks: equiv <= passEquiv ? "Passed" : "Failed", pending, finalRecorded };
+  const remarks = equiv <= passEquiv ? "Passed" : "Failed";
+  return { cats, total, equiv, remarks, pending, mark, status: pending ? mark || "Pending" : remarks, finalRecorded };
 }
 
 /* The class record lays its columns out as Activities, Quizzes, Project, Attendance, then the term exams (Midterm, Final).

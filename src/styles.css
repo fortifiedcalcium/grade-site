@@ -138,6 +138,9 @@ body:has(.quiz-run) .look-panel { right: -56px; bottom: auto; top: calc(100% + 6
 .tabs button:first-child { border-top-left-radius: 25px; border-bottom-left-radius: 25px; }
 .tabs button:last-child { border-top-right-radius: 25px; border-bottom-right-radius: 25px; }
 .tabs button:hover { background: color-mix(in srgb, var(--t1) 70%, var(--surface)); }
+.tabs button:disabled { opacity: .45; cursor: not-allowed; }
+.quiz-locked { margin: 0 0 14px; }
+.waiting-note { font-family: system-ui, sans-serif; letter-spacing: 0; white-space: nowrap; }
 .tabs button.on { background: var(--primary); color: var(--on-primary); border-radius: 25px; }
 /* above phone size: equal tabs across the whole page, in line with the header (the instructor's become a column at 1100px) */
 @media (min-width: 640.1px) {

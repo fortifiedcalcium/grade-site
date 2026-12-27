@@ -178,6 +178,26 @@ describe("instructor", () => {
     await pg.query(`select public.upsert_students('[{"id":"S2","name":"Ben","sec":"a","pin":"222222","key":"key2","s":{"q1":3}}]')`);
     expect((await pg.query("select scores as s from public.enrollments where key = 'key2'")).rows[0].s).toEqual({ q1: 3 });
   });
+  it("an import keeps the score of a blank cell while the section still has that item, and the acknowledgment when nothing changed", async () => {
+    await as("authenticated", ADMIN);
+    const scheme = JSON.stringify({ categories: [{ id: "quizzes", items: [{ k: "q1" }, { k: "quiz" }] }] });
+    await pg.exec("reset role");
+    await pg.query("update public.sections set scheme = $1::jsonb where id = 'a'", [scheme]);
+    await pg.query(`update public.enrollments set scores = '{"q1":3,"quiz":18,"gone":5}', acknowledged = null where key = 'key2'`);
+    await as("authenticated", ADMIN);
+    const row = async (s) => {
+      await pg.query("select public.upsert_students($1::jsonb)", [JSON.stringify([{ id: "S2", name: "Ben", sec: "a", pin: "222222", key: "key2", s, keep: true }])]);
+      return (await pg.query("select scores as s, acknowledged is not null as ack from public.enrollments where key = 'key2'")).rows[0];
+    };
+    expect((await row({ q1: 7 })).s).toEqual({ q1: 7, quiz: 18 });
+    await pg.query("select public.acknowledge_grade('key2')");
+    expect(await row({})).toEqual({ s: { q1: 7, quiz: 18 }, ack: true });
+    expect(await row({ quiz: 20 })).toEqual({ s: { q1: 7, quiz: 20 }, ack: false });
+    await pg.query(`select public.upsert_students('[{"id":"S2","name":"Ben","sec":"a","pin":"222222","key":"key2","s":{"q1":3}}]')`);   // "Clear all scores" still can
+    expect((await pg.query("select scores as s from public.enrollments where key = 'key2'")).rows[0].s).toEqual({ q1: 3 });
+    await pg.exec("reset role");
+    await pg.query("update public.sections set scheme = '{}' where id = 'a'");
+  });
   it("updates one meta field without wiping the others", async () => {
     await as("authenticated", ADMIN);
     await pg.query("insert into public.meta (id, term) values (1, 'T1') on conflict (id) do update set term = excluded.term");
@@ -417,6 +437,78 @@ describe("normalized tables: each fact is stored once", () => {
   });
 });
 
+describe("an instructor adds another instructor's student", () => {
+  const r = async (sql, params) => (await pg.query(sql, params)).rows[0].r;
+  const KEY = "0123456789abcdef0123456789abcdef";
+  const add = async () => { await as("authenticated", TEACHER2); await pg.query(`select public.upsert_students('[{"id":"S1@c","name":"X","sec":"c","pin":"777777","key":"kc"}]')`); };
+  const rows = async () => { await pg.exec("reset role"); return (await pg.query("select login_id, pin, key, confirmed from public.enrollments where student_no = 'S1' order by 1")).rows; };
+  const confirm = (keys, id = "S1@c", key = KEY) => r("select public.confirm_class($1::text[], $2, $3) as r", [keys, id, key]);
+  it("gets no PIN and changes nothing outside the own class", async () => {
+    await add();
+    const before = (await rows())[0];
+    expect((await rows())[1]).toEqual({ login_id: "S1@c", pin: "777777", key: "kc", confirmed: false });
+    await as("authenticated", TEACHER2);
+    expect(await r(`select public.student_pins('["S1"]') as r`)).toEqual([{ no: "S1", pin: null, mixed: false, ids: null }]);
+    await rejects(pg.query(`select public.set_student_pins('[{"no":"S1","pin":"HACKED","rows":[{"id":"S1","key":"h1"},{"id":"S1@c","key":"h2"}]}]')`), /not allowed/);
+    await rejects(pg.query("select public.remove_student_photo('S1')"), /not allowed/);
+    await pg.query(`select public.set_student_emails('[{"id":"S1@c","email":"evil@example.com"}]')`);
+    await add();                                        // adding again does not confirm it either
+    await pg.query("select public.reset_pin('S1@c', 'kc', 'kc3', '888888')");   // the PIN of the own class is theirs to change
+    await pg.exec("reset role");
+    expect((await pg.query("select email from public.students where student_no = 'S1'")).rows[0].email).not.toBe("evil@example.com");
+    expect((await rows())[0]).toEqual(before);
+    // the key of the own class leads nowhere else
+    await as("anon");
+    expect(await r("select public.new_classes(array['kc3']) as r")).toEqual([]);
+    expect(await confirm(["kc3"])).toBe(false);
+    expect((await r("select public.get_records(array['kc3']) as r")).map((x) => x.sec)).toEqual(["c"]);
+  });
+  it("the first instructor is not disturbed: their PIN reset still covers their own classes", async () => {
+    await as("authenticated", ADMIN);
+    expect(await r(`select public.student_pins('["S1"]') as r`)).toEqual([{ no: "S1", pin: "111111", mixed: false, ids: ["S1"] }]);
+    await pg.query(`select public.set_student_pins('[{"no":"S1","pin":"111111","rows":[{"id":"S1","key":"key1"}]}]')`);
+  });
+  it("the student sees it at sign-in and says yes: one PIN for both, and both instructors see it", async () => {
+    await as("anon");
+    expect(await r("select public.new_classes(array['key1']) as r")).toEqual([{ id: "S1@c", sec: "c" }]);
+    expect(await confirm(["key2"])).toBe(false);         // another student
+    expect(await confirm(["key1"], "S1@c", "short")).toBe(false);
+    expect(await confirm(["key1"], "T1")).toBe(false);   // not a class of this student
+    expect(await confirm(["key1"])).toBe(true);
+    expect(await confirm(["key1"])).toBe(false);         // done already
+    expect(await r("select public.new_classes(array['key1']) as r")).toEqual([]);
+    expect(await rows()).toEqual([{ login_id: "S1", pin: "111111", key: "key1", confirmed: true }, { login_id: "S1@c", pin: "111111", key: KEY, confirmed: true }]);
+    await as("authenticated", TEACHER2);
+    expect(await r(`select public.student_pins('["S1"]') as r`)).toEqual([{ no: "S1", pin: "111111", mixed: false, ids: ["S1", "S1@c"] }]);
+    await pg.query(`select public.delete_students('[{"id":"S1@c","key":"${KEY}"}]')`);
+  });
+  it("when the first instructor deletes the student, the one who still has them is their instructor", async () => {
+    await as("authenticated", ADMIN);
+    await pg.query(`select public.upsert_students('[{"id":"G1","name":"Gia","sec":"a","pin":"1","key":"kg1"}]')`);
+    await as("authenticated", TEACHER2);
+    await pg.query(`select public.upsert_students('[{"id":"G1@c","name":"Gia","sec":"c","pin":"2","key":"kg2"}]')`);
+    await as("authenticated", ADMIN);
+    await pg.query(`select public.delete_students('[{"id":"G1","key":"kg1"}]')`);
+    await as("authenticated", TEACHER2);
+    expect(await r(`select public.student_pins('["G1"]') as r`)).toEqual([{ no: "G1", pin: "2", mixed: false, ids: ["G1@c"] }]);
+    await pg.query(`select public.delete_students('[{"id":"G1@c","key":"kg2"}]')`);
+  });
+  it("an instructor's own second class needs no question", async () => {
+    await as("authenticated", ADMIN);
+    await pg.query(`select public.save_sections('[{"id":"own2","name":"Own 2"}]')`);
+    await pg.query(`select public.upsert_students('[{"id":"S1@own2","name":"Ana","sec":"own2","pin":"111111","key":"ko2"}]')`);
+    expect((await rows()).every((x) => x.confirmed)).toBe(true);
+    await as("authenticated", ADMIN);
+    await pg.query("select public.delete_section('own2')");
+  });
+  it("tells only the instructor of a quiz that one of its attempts changed", async () => {
+    await as("authenticated", OTHER);
+    expect(await r("select public.quiz_pulse() as r")).toEqual({});
+    await as("anon");
+    await rejects(pg.query("select public.quiz_pulse()"), /permission denied/);
+  });
+});
+
 describe("two instructors teaching the same student", () => {
   it("shares the student, but not the enrollments: each instructor sees only their own PIN, scores and sections", async () => {
     await as("authenticated", TEACHER2);
@@ -438,9 +530,12 @@ describe("two instructors teaching the same student", () => {
     const pins = async (list) => (await pg.query("select public.student_pins($1::jsonb) as r", [JSON.stringify(list)])).rows[0].r;
     const set = (no, pin, rows) => pg.query("select public.set_student_pins($1::jsonb)", [JSON.stringify([{ no, pin, rows }])]);
     await as("authenticated", TEACHER2);
-    expect(await pins(["S1", "NEW1"])).toEqual([{ no: "S1", pin: "111111", mixed: false, ids: null }]);   // to add S1 with the PIN they have; not where else they are
+    expect(await pins(["S1", "NEW1"])).toEqual([{ no: "S1", pin: null, mixed: false, ids: null }]);   // S1 has a PIN; not which
     await rejects(set("S1", "999999", [{ id: "S1", key: "stolen" }]), /not allowed/);   // not their student yet
     await pg.query(`select public.upsert_students('[{"id":"S1@c","name":"Ana","sec":"c","pin":"777777","key":"kc"}]')`);
+    await pg.exec("reset role");
+    await pg.exec("update public.enrollments set confirmed = true where login_id = 'S1@c'");   // the student said yes (or was added before that was asked)
+    await as("authenticated", TEACHER2);
     expect(await pins(["S1"])).toEqual([{ no: "S1", pin: "111111", mixed: true, ids: ["S1", "S1@c"] }]);   // two PINs from before: the first class's one is kept
     await pg.exec("reset role");
     await pg.exec(`insert into public.quizzes (id, sec, title, questions) values ('shq', 'a', 'Q', '[]'); insert into public.quiz_attempts (quiz_id, key) values ('shq', 'key1');
@@ -586,6 +681,50 @@ describe("quiz autosave in the database", () => {
     expect((await pg.query("select public.start_quiz('keyas2', 'qa') as r")).rows[0].r.draft).toBeNull();
     await as("authenticated", ADMIN);
     await pg.query("select public.delete_section('auto')");
+  });
+});
+
+describe("the warning limit on the server", () => {
+  const r = async (sql, params) => (await pg.query(sql, params)).rows[0].r;
+  const warn = async (key, n) => { await as("anon"); for (let i = 0; i < n; i++) await pg.query("select public.log_quiz_event($1, 'qw', 'left-page')", [key]); };
+  const save = async (key, answers, rev) => { await as("anon"); return r("select public.save_quiz_answers($1, 'qw', $2::jsonb, $3) as r", [key, JSON.stringify(answers), rev]); };
+  const submit = async (key, answers) => { await as("anon"); return r("select public.submit_quiz($1, 'qw', $2::jsonb) as r", [key, JSON.stringify(answers)]); };
+  const pass = async (key, s) => {   // the clock moves on
+    await pg.exec("reset role");
+    await pg.query(`update public.quiz_attempts set started = started - make_interval(secs => $2), events = (select coalesce(jsonb_agg(e || jsonb_build_object('t', (e ->> 't')::bigint - $2 * 1000)), '[]') from jsonb_array_elements(events) e) where key = $1`, [key, s]);
+  };
+  beforeAll(async () => {
+    await as("authenticated", ADMIN);
+    await pg.query(`select public.save_sections('[{"id":"warn","name":"Warn"}]')`);
+    await pg.query(`select public.upsert_students('[{"id":"W1","name":"One","sec":"warn","pin":"1","key":"kw1"},{"id":"W2","name":"Two","sec":"warn","pin":"2","key":"kw2"},{"id":"W3","name":"Three","sec":"warn","pin":"3","key":"kw3"}]')`);
+    await pg.query(`insert into public.quizzes (id, sec, title, questions, published, lockdown, max_violations) values ('qw', 'warn', 'W', '[{"id":"a","type":"tf","text":"a","answer":true},{"id":"b","type":"tf","text":"b","answer":true}]', true, true, 3)`);
+    await as("anon");
+    for (const k of ["kw1", "kw2", "kw3"]) await pg.query("select public.start_quiz($1, 'qw')", [k]);
+  });
+  it("takes the page's own submit at the limit in full", async () => {
+    await warn("kw1", 3);
+    expect(await submit("kw1", { a: true, b: true })).toMatchObject({ points: 2, over: false, late: false, graded: null });
+  });
+  it("counts only what was saved before, once 30 seconds have passed; more warnings do not reopen it", async () => {
+    await save("kw2", { a: true }, 1);
+    await warn("kw2", 3);
+    await pass("kw2", 31);
+    await warn("kw2", 3);
+    expect(await save("kw2", { a: true, b: true }, 2)).toBeNull();
+    expect(await submit("kw2", { a: true, b: true })).toMatchObject({ points: 1, over: true, late: false, graded: 1 });
+  });
+  it("changes nothing below the limit, or when the quiz does not count warnings", async () => {
+    await warn("kw3", 2);
+    await pass("kw3", 600);
+    expect(Number(await save("kw3", { a: true }, 1))).toBe(1);
+    await warn("kw3", 4);
+    await pass("kw3", 600);
+    await pg.exec("reset role");
+    await pg.query("update public.quizzes set lockdown = false where id = 'qw'");
+    expect(await submit("kw3", { a: true, b: true })).toMatchObject({ points: 2, over: false });
+    await as("authenticated", ADMIN);
+    expect(Object.keys(await r("select public.quiz_pulse() as r"))).toContain("qw");
+    await pg.query("select public.delete_section('warn')");
   });
 });
 

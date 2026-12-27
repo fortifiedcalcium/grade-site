@@ -18,6 +18,7 @@ const errText = (e) => ERR[e && e.code] || ERR[e && e.message] || "Something wen
 /* The outcome of a submitted quiz in one sentence. */
 const resultText = (r) => {
   const score = fmtNum(Number(r.points)) + " / " + fmtNum(Number(r.total));
+  if (r.over && !r.late) return "Your submit arrived after the warning limit, so only the " + fmtNum(r.graded || 0) + " answer" + (r.graded === 1 ? "" : "s") + " saved before it " + (r.graded === 1 ? "was" : "were") + " graded: " + score + ".";
   if (!r.late) return (r.title ? r.title + ": " : "") + "you scored " + score + ".";
   if (r.graded > 0) return "Your submit arrived after the time limit, so only the " + r.graded + " answer" + (r.graded === 1 ? "" : "s") + " saved in time " + (r.graded === 1 ? "was" : "were") + " graded: " + score + ".";
   return "Your submit arrived after the time limit" + (r.graded === 0 ? " and no answers were saved in time" : "") + ", so this attempt scored 0.";
@@ -49,7 +50,7 @@ function QuizRules({ maxViolations, open }) {
         <li>While the quiz is open, your instructor can also see live whether you are connected and on this page, and how many questions you have answered.</li>
         <li>Closing or reloading the page does not stop the timer or clear your warnings.</li>
         <li>Your answers are saved as you go: if the page closes, sign in again and press Resume quiz.</li>
-        <li>If your submit arrives after the time limit, only the answers that were saved online in time are graded: answers shown as "Saved on this device only" do not count.</li>
+        <li>If your submit arrives after the time limit or the warning limit, only the answers that were saved online in time are graded: answers shown as "Saved on this device only" do not count.</li>
       </ul>
       <p className="small"><strong>Before you start:</strong> turn on Do Not Disturb, close other apps and tabs, charge your device, and keep your screen from turning off by itself.</p>
     </details>
@@ -423,7 +424,8 @@ function Review({ review }) {
   );
 }
 
-export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
+/* onOpen(true or false): a quiz is on the screen. The page around it must not close it then: the warnings and the timer live here. */
+export default function QuizPanel({ quizApi, quizKey, onSubmitted, onOpen }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [session, setSession] = useState(null);
@@ -431,6 +433,13 @@ export default function QuizPanel({ quizApi, quizKey, onSubmitted }) {
   const [busy, setBusy] = useState(false);
   const [busyText, setBusyText] = useState("Please wait…");
   const [review, setReview] = useState(null);   // { id, items } of the quiz whose answers are open
+
+  const open = Boolean(session);
+  useEffect(() => {
+    if (!open || !onOpen) return undefined;
+    onOpen(true);
+    return () => onOpen(false);
+  }, [open, onOpen]);
 
   const load = useCallback(async () => {
     try { setList(await quizApi.list()); setError(""); } catch (e) { setError(errText(e)); }

@@ -63,9 +63,17 @@ describe("live quiz status in the database", () => {
     await as("authenticated", ADMIN);
     expect(Math.abs(Number((await pg.query("select public.server_time() as t")).rows[0].t) - Date.now())).toBeLessThan(60000);
   });
-  it("is part of the live updates", async () => {
+  it("stays out of the live updates: a deleted row would send the student's secret key to every listener", async () => {
     await as(null);
-    expect((await pg.query("select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'quiz_presence'")).rows).toHaveLength(1);
+    await pg.exec("alter publication supabase_realtime add table public.quiz_presence, public.quiz_attempts");   // as an older database has it
+    const live = sql.split("-- BEGIN LIVE UPDATES")[1].split("-- END LIVE UPDATES")[0];
+    await pg.exec("--" + live);
+    await pg.exec("--" + live);
+    const tables = (await pg.query("select tablename as t from pg_publication_tables where pubname = 'supabase_realtime' order by 1")).rows.map((r) => r.t);
+    expect(tables).toEqual(["enrollments", "meta", "quizzes", "sections", "students", "subjects"]);
+    const keys = (await pg.query(`select a.attname as c from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+      where i.indisprimary and i.indrelid in (select (schemaname || '.' || tablename)::regclass from pg_publication_tables where pubname = 'supabase_realtime')`)).rows.map((r) => r.c);
+    expect(keys).not.toContain("key");   // nor may any other table that is live have the key in its primary key
   });
   it("is gone once the quiz is submitted, and a late check-in does not bring it back", async () => {
     await as("anon");

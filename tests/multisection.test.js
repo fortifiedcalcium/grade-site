@@ -66,7 +66,8 @@ describe("sign-in with more than 50 sections", () => {
     const tables = { meta: [{ id: 1, salt: "salt", title: "T", term: "", note: "", updated: null }], sections: ids.map((id) => ({ id, name: id, subject_code: null, scheme: {} })) };
     const db = {
       from: (t) => { const api = { select: () => api, eq: () => api, maybeSingle: () => Promise.resolve({ data: tables[t][0], error: null }), then: (res, rej) => Promise.resolve({ data: tables[t], error: null }).then(res, rej) }; return api; },
-      rpc: (_name, { p_keys }) => {
+      rpc: (name, { p_keys }) => {
+        if (name !== "get_records") return Promise.resolve({ data: null, error: { code: "PGRST202" } });   // a database without the newer functions
         requests.push(p_keys.length);
         if (failGroup === requests.length) return Promise.resolve({ data: null, error: new Error("network") });
         return Promise.resolve({ data: p_keys.slice(0, 50).filter((k) => recs[k]).map((k) => recs[k]), error: null });

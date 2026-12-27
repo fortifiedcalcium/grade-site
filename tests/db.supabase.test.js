@@ -130,26 +130,31 @@ describe("listen", () => {
     expect(seen.at(-1).k2.name).toBe("Ben");
     stop();
   });
-  it("drops a deleted row and picks up a new one without reading the whole table", async () => {
-    const table = [
-      { quiz_id: "q", key: "k1", enrollments: { login_id: "S1", students: { name: "Ana" } } },
-      { quiz_id: "q", key: "k2", enrollments: { login_id: "S2", students: { name: "Ben" } } },
-    ];
-    const db = fakeClient({ tables: { quiz_attempts: table } });
+  it("notices a changed attempt without live updates, and reads again only the quiz it is in", async () => {
+    const row = (quiz_id, key) => ({ quiz_id, key, enrollments: { login_id: key, students: { name: key } } });
+    const table = [row("q", "k1"), row("q", "k2"), row("other", "k9")];
+    const marks = { q: "1", other: "1" };
+    const db = fakeClient({ tables: { quiz_attempts: table }, rpc: { quiz_pulse: () => ({ ...marks }) } });
+    db.channel = () => { throw new Error("no live updates here"); };
     const seen = [];
     const stop = listen(db, "attempts", (v) => seen.push(v), () => {});
-    await new Promise((r) => setTimeout(r, 0));
-    expect(Object.keys(seen.at(-1)).sort()).toEqual(["q|k1", "q|k2"]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(Object.keys(seen.at(-1)).sort()).toEqual(["other|k9", "q|k1", "q|k2"]);
     db.reads.length = 0;
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(db.reads).toHaveLength(0);          // nothing changed, nothing read
     table.splice(0, 1);
-    table.push({ quiz_id: "q", key: "k3", enrollments: { login_id: "S3", students: { name: "Cy" } } });
-    db.emit({ eventType: "DELETE", old: { quiz_id: "q", key: "k1" } });
-    db.emit({ eventType: "INSERT", new: { quiz_id: "q", key: "k3" } });
-    await new Promise((r) => setTimeout(r, 400));
-    expect(Object.keys(seen.at(-1)).sort()).toEqual(["q|k2", "q|k3"]);
-    expect(db.reads.filter((x) => x[1] === "read")).toHaveLength(1);
+    table.push(row("q", "k3"));
+    marks.q = "2";
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(Object.keys(seen.at(-1)).sort()).toEqual(["other|k9", "q|k2", "q|k3"]);
+    expect(db.reads.filter((x) => x[1] === "quiz_id")).toEqual([["quiz_attempts", "quiz_id", ["q"]]]);
+    table.splice(0, table.length, row("other", "k9"));
+    delete marks.q;                            // the last attempt of a quiz was removed
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(Object.keys(seen.at(-1))).toEqual(["other|k9"]);
     stop();
-  });
+  }, 15000);
   it("reads the whole table when a student or subject changes, or an event does not say which row", async () => {
     const table = [{ login_id: "S1", sec: "a", pin: "P", key: "k1", scores: {}, students: { name: "Ana" } }];
     const db = fakeClient({ tables: { enrollments: table } });
@@ -321,6 +326,20 @@ describe("one PIN for all of a student's instructors", () => {
     const fresh = await addStudent(make([]).db, { salt: "salt" }, { id: "S9", name: "New", sec: "c" }, {});
     expect(fresh.hadPin).toBe(false);
     await expect(addStudent(make("down").db, { salt: "salt" }, { id: "S1", name: "Ana", sec: "c" }, {})).rejects.toBeTruthy();   // never a second PIN because of an error
+  });
+  it("does not learn the PIN of another instructor's student: the class gets its own and waits for the student", async () => {
+    const { addStudent, addedText } = await import("../src/lib/db.js");
+    const theirs = [{ no: "S1", pin: null, mixed: false, ids: null }];
+    const one = make(theirs, { taken: ["S1"] });
+    const r = await addStudent(one.db, { salt: "salt" }, { id: "S1", name: "Ana", sec: "c" }, {});
+    expect(r).toMatchObject({ id: "S1@c", hadPin: false, waiting: true });
+    expect(r.pin).toMatch(/^[A-Z2-9]{6}$/);
+    expect(addedText(r)).toMatch(/asked if the class is theirs/);
+    const many = make(theirs, { taken: ["S1"] });
+    const done = await importData(many.db, { sections: [{ id: "c", name: "C", scheme: { categories: [] }, headings: [], count: 1 }], students: [{ id: "S1", name: "Ana", sec: "c", s: {} }] },
+      { meta: { salt: "salt" }, sections: {}, roster: {}, details: {}, term: "2026-2027 1st Semester", taken: new Set() });
+    expect(done).toMatchObject({ created: 1, waiting: 1 });
+    expect(many.sent("upsert_students")[0].keep).toBe(true);   // blank cells keep the scores
   });
   it("a reset makes the key of every class, and still works before the SQL is run", async () => {
     const { resetPin } = await import("../src/lib/db.js");

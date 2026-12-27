@@ -4,7 +4,7 @@ import Icon from "../Icon.jsx";
 /* The privacy notice and the terms of use. The notice covers what section 16(b) of the Data Privacy Act of 2012 (RA 10173) asks for:
    what is kept, why, how, who receives it, who is responsible, for how long, and the student's rights.
    KEEP IT TRUE: when the portal starts to store, share or record something else, change this page and its date with it. */
-const UPDATED = "December 24, 2026";
+const UPDATED = "December 27, 2026";
 const CONTACT = "bulsucictgradeviewer@gmail.com";
 const DPA = "https://www.lawphil.net/statutes/repacts/ra2012/ra_10173_2012.html";
 const CYBER = "https://www.lawphil.net/statutes/repacts/ra2012/ra_10175_2012.html";
@@ -26,7 +26,7 @@ function Privacy() {
       <h2>What is kept</h2>
       <ul>
         <li><strong>About you:</strong> your name, student number, section, subject and semester, and your email address if your instructor adds it.</li>
-        <li><strong>Your sign-in PIN.</strong> You use the same one for all of your classes on the portal. Every instructor you have here can see it, so they can give it to you again or replace it.</li>
+        <li><strong>Your sign-in PIN.</strong> You use the same one for all of your classes on the portal. Every instructor you have here can see it, so they can give it to you again or replace it. When a new instructor adds you to a class, they get it only after you sign in and say that the class is yours.</li>
         <li><strong>Your scores and grades,</strong> and when you pressed "I acknowledge my grade".</li>
         <li><strong>Your quizzes:</strong> your answers, score, start and submit times, and warnings for things like leaving the page, copying or pasting. While a quiz is open, your instructor can also see live whether you are connected, whether you are on the quiz page, and how many questions you have answered. This live status and the warnings are recorded only while a quiz is open, and the live status is removed when you submit.</li>
         <li><strong>Your profile picture,</strong> only if you choose to add one. You can remove it at any time.</li>

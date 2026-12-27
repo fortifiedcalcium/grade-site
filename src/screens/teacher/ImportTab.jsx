@@ -54,7 +54,7 @@ export default function ImportTab({ db, meta, sections, roster, takenIds, manage
       <div className="card">
         <h2><Icon name="import" /> Import class record (.xlsx)</h2>
         <p className="muted">
-          Reads every visible sheet of your class record into the semester you choose below; earlier semesters are left untouched. Scores in the file replace the scores in the database for the same students.
+          Reads every visible sheet of your class record into the semester you choose below; earlier semesters are left untouched. Scores in the file replace the scores in the database for the same students. A blank cell changes nothing, so quiz scores stay; to erase a score, empty it under Grades.
           Existing students keep their PINs; new students get a new PIN.
         </p>
         <input type="file" aria-label="Class record file" accept=".xlsx,.xlsm,.xls,.csv" onChange={onFile} disabled={busy} />
@@ -99,7 +99,7 @@ export default function ImportTab({ db, meta, sections, roster, takenIds, manage
 
       {result && (
         <div className="banner info">
-          Imported {result.total} students ({result.created} new with new PINs, {result.kept} kept their PIN{result.removed ? ", " + result.removed + " removed" : ""}).
+          Imported {result.total} students ({result.created} new with new PINs, {result.kept} kept their PIN{result.removed ? ", " + result.removed + " removed" : ""}).{result.waiting ? " " + result.waiting + (result.waiting === 1 ? " already has a PIN from another instructor and is" : " already have a PIN from another instructor and are") + " asked to confirm your class at the next sign-in." : ""}
           Open "Students & PINs" to hand out PINs.
         </div>
       )}

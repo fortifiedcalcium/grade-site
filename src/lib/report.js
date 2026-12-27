@@ -78,14 +78,14 @@ export function buildReport({ sec, meta, students, now = new Date(), view = {} }
     id,
     name,
     ...(byItems ? items.map((i) => cellText(s[i.k])) : visibleCatPts(g).map((c) => fmt2(c.pts))),
-    ...(showFinal ? [g.pending ? "—" : fmt2(g.total), g.pending ? "—" : g.equiv.toFixed(2), g.pending ? "Pending" : g.remarks] : []),
+    ...(showFinal ? [g.pending ? "—" : fmt2(g.total), g.pending ? "—" : g.equiv.toFixed(2), g.status] : []),
     postingText(ack),
   ];
   const studentRaw = ({ id, name, s, g, ack }) => [
     id,
     name,
     ...(byItems ? items.map((i) => (hasValue(s[i.k]) ? s[i.k] : null)) : visibleCatPts(g).map((c) => Math.round(c.pts * 100) / 100)),
-    ...(showFinal ? [g.pending ? null : g.total, g.pending ? null : g.equiv, g.pending ? "Pending" : g.remarks] : []),
+    ...(showFinal ? [g.pending ? null : g.total, g.pending ? null : g.equiv, g.status] : []),
     postingText(ack),
   ];
 
@@ -103,7 +103,7 @@ export function buildReport({ sec, meta, students, now = new Date(), view = {} }
 
   /* ---- every score (CSV and the second Excel sheet): always the individual scores of the shown categories */
   const detailHead = ["Student no.", "Name", ...items.map((i) => i.cat.title + " " + i.label), ...(showFinal ? ["Final grade", "Equivalent", "Remarks"] : []), "Posting"];
-  const detailFinal = (g) => (showFinal ? [g.pending ? null : g.total, g.pending ? null : g.equiv, g.pending ? "Pending" : g.remarks] : []);
+  const detailFinal = (g) => (showFinal ? [g.pending ? null : g.total, g.pending ? null : g.equiv, g.status] : []);
   const detailRows = [];
   const detailKinds = [];
   detailRows.push(["", "Maximum score", ...items.map((i) => i.max), ...(showFinal ? [null, null, ""] : []), ""]);

@@ -76,6 +76,7 @@ export function buildPlan({ roster, sections, ids, template, link, onlyUnsent })
     const r = roster[id];
     if (!r) continue;
     if (onlyUnsent && r.emailed) { skipped.push({ id, name: r.name, reason: "already emailed" }); continue; }
+    if (r.waiting) { skipped.push({ id, name: r.name, reason: "already has a PIN from another instructor" }); continue; }
     const to = emailFor(r.email, id, template.pattern);
     if (!to) { skipped.push({ id, name: r.name, reason: "no valid email" }); continue; }
     if (!String(r.pin || "").trim()) { skipped.push({ id, name: r.name, reason: "no PIN" }); continue; }

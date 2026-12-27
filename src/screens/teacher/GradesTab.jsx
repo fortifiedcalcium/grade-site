@@ -9,7 +9,7 @@ import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import { computeGrade, inRecordOrder, isNum } from "../../lib/grading.js";
 import { studentNo } from "../../lib/keys.js";
 import { SectionPicker, useSectionPicker } from "../../lib/sectionPicker.jsx";
-import { addStudent, clearSectionScores, removeStudent, removeStudents, saveScore } from "../../lib/db.js";
+import { addedText, addStudent, clearSectionScores, removeStudent, removeStudents, saveScore } from "../../lib/db.js";
 import { useSelection } from "../../lib/useSelection.js";
 import { buildStats, filterAndSort, namesText, SORT_OPTIONS, STATUS_OPTIONS } from "../../lib/stats.js";
 import { buildReport, FORMATS } from "../../lib/report.js";
@@ -111,7 +111,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin + " (also under Students & PINs)");
-      tell({ title: "Student added", text: "Student number " + r.no + ". " + (r.hadPin ? "They already have a PIN from another class, and it opens this one too:" : "Give this PIN to the student privately (it is also under Students & PINs):"), code: r.pin, tone: "ok" });
+      tell({ title: "Student added", text: addedText(r), code: r.pin, tone: "ok" });
     });
   };
   const removeSelected = async () => {
@@ -262,7 +262,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
                       <>
                         <td className="num"><strong>{g.pending ? "—" : fmt2(g.total)}</strong></td>
                         <td className="num">{g.pending ? "—" : g.equiv.toFixed(2)}</td>
-                        <td><span className={g.pending ? "wait" : g.remarks === "Passed" ? "ok" : "bad"}>{g.pending ? "Pending" : g.remarks}</span></td>
+                        <td><span className={g.pending ? "wait" : g.remarks === "Passed" ? "ok" : "bad"}>{g.status}</span></td>
                       </>
                     )}
                     <td>
@@ -329,7 +329,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
         <input aria-label="Full name" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <button className="btn primary" disabled={busy}><Icon name="plus" /> Add</button>
       </form>
-      <p className="muted small">Scores save automatically and appear on students' screens when they refresh. Leave a cell empty for no score (counts as 0). Text such as INC or DRP is shown to the student but counts as 0.</p>
+      <p className="muted small">Scores save automatically and appear on students' screens when they refresh. Leave a cell empty for no score (counts as 0). Text such as INC or DRP is shown to the student but counts as 0; in the final exam it also holds the final grade.</p>
       <section className="card row danger-zone noprint" aria-labelledby="clear-title">
         <div>
           <h2 id="clear-title">Clear scores</h2>

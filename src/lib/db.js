@@ -77,6 +77,15 @@ export function createStudentApi(db) {
     return answers.flat().sort((a, b) => String(a.name).localeCompare(String(b.name)) || String(a.sec).localeCompare(String(b.sec)));
   };
 
+  /* Classes another instructor added this student to, which open only after the student says they are theirs. Asked at sign-in, because
+     only then is the PIN here to make their keys from. A database without this, or a failure, never stops the sign-in. */
+  const fetchWaiting = async (keys, sections, keyOf) => {
+    try {
+      const rows = unwrap(await db.rpc("new_classes", { p_keys: keys }));
+      return (Array.isArray(rows) ? rows : []).filter((r) => keyOf[r.id]).map((r) => ({ id: r.id, key: keyOf[r.id], section: sections[r.sec] || { name: r.sec } }));
+    } catch { return []; }
+  };
+
   return {
     loadMeta: () => withTimeout(fetchPublic().then((x) => x.meta)),
 
@@ -93,7 +102,16 @@ export function createStudentApi(db) {
           const found = await fetchRecords(keys);
           if (!found.length) throw Object.assign(new Error("no match"), { code: "nomatch" });
           const entries = found.map((rec) => ({ key: rec.key, record: rec, section: sections[rec.sec] || null }));
-          return { ...entries[0], meta, others: entries };
+          const keyOf = { [safeId(no)]: keys[0], ...Object.fromEntries(ids.slice(1).map((id, i) => [id, keys[i + 1]])) };
+          return { ...entries[0], meta, others: entries, waiting: await fetchWaiting(found.map((rec) => rec.key), sections, keyOf) };
+        })()
+      ),
+
+    /* The student says a waiting class (from login) is theirs: the PIN they signed in with opens it from now on. */
+    confirmClass: (keys, waiting) =>
+      withTimeout(
+        (async () => {
+          if (!unwrap(await db.rpc("confirm_class", { p_keys: keys, p_id: waiting.id, p_key: waiting.key }))) throw Object.assign(new Error("no match"), { code: "nomatch" });
         })()
       ),
 
@@ -169,7 +187,7 @@ export const removeStudentPhoto = async (db, no) => { unwrap(await db.rpc("remov
    other tables whose changes matter too. */
 const enrollmentSelect = "*, students(name, email)";
 const nameOf = (r) => (r.students && r.students.name) || "";
-const rosterOf = (rows) => Object.fromEntries([...rows.values()].map((r) => [r.login_id, { name: nameOf(r), sec: r.sec, pin: r.pin, key: r.key, email: (r.students && r.students.email) || "", emailed: ms(r.emailed) }]));
+const rosterOf = (rows) => Object.fromEntries([...rows.values()].map((r) => [r.login_id, { name: nameOf(r), sec: r.sec, pin: r.pin, key: r.key, email: (r.students && r.students.email) || "", emailed: ms(r.emailed), ...(r.confirmed === false ? { waiting: true } : {}) }]));
 const recordsOf = (rows) => Object.fromEntries([...rows.values()].map((r) => [r.key, { id: r.login_id, name: nameOf(r), sec: r.sec, s: r.scores || {}, updated: ms(r.updated), ack: ms(r.acknowledged) }]));
 const SOURCES = {
   meta: { table: "meta", pk: "id", shape: (rows) => toMeta([...rows.values()][0]) },
@@ -202,7 +220,7 @@ SOURCES.quizzes = {
   }])),
 };
 SOURCES.attempts = {
-  table: "quiz_attempts", select: "*, enrollments(login_id, students(name))", reload: true, pk: ["quiz_id", "key"], scope: "quiz_id",
+  table: "quiz_attempts", select: "*, enrollments(login_id, students(name))", quiet: true, pulse: "quiz_pulse", reload: true, pk: ["quiz_id", "key"], scope: "quiz_id",
   shape: (rows) => Object.fromEntries([...rows.values()].map((r) => [r.quiz_id + "|" + r.key, {
     quizId: r.quiz_id, key: r.key, id: (r.enrollments && r.enrollments.login_id) || "", name: (r.enrollments && r.enrollments.students && r.enrollments.students.name) || "", started: ms(r.started), submitted: ms(r.submitted),
     points: r.points == null ? null : Number(r.points), total: r.total == null ? null : Number(r.total),
@@ -210,7 +228,7 @@ SOURCES.attempts = {
   }])),
 };
 SOURCES.presence = {
-  table: "quiz_presence", pk: ["quiz_id", "key"],
+  table: "quiz_presence", quiet: true, pk: ["quiz_id", "key"],
   shape: (rows) => Object.fromEntries([...rows.values()].map((r) => [r.quiz_id + "|" + r.key, { seen: ms(r.seen), answered: r.answered || 0, awaySince: ms(r.away_since) }])),
 };
 
@@ -231,6 +249,7 @@ export async function readPages(build, orderCols) {
 }
 
 const POLL_MS = 30000;
+const PULSE_MS = 2000;
 const REFRESH_MS = 200;      // events that arrive within this time are one read
 const MAX_SCOPED = 50;       // more changed rows than this and the whole table is read instead
 
@@ -238,6 +257,8 @@ const MAX_SCOPED = 50;       // more changed rows than this and the whole table 
    joined with others, only the rows an event names are read again (never the whole table for one student's change), and events
    arriving close together share one read. The reads run one at a time, so a late answer cannot overwrite a newer one. A slow
    refresh is a safety net in case realtime is off or the connection drops; it is skipped while the page is in the background.
+   `quiet` sources have no realtime events, because those would carry a student's secret key (see "live updates" in schema.sql). With a
+   `pulse`, a function that gives { scope value: fingerprint } is asked every 2 seconds, and only what changed is read again.
    Returns a function that stops listening. */
 export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
   const src = SOURCES[path];
@@ -291,8 +312,8 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     soon();
   };
 
-  let channel = db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
-  channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
+  let channel = src.quiet ? null : db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
+  if (channel) channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
     if (src.reload) return changed(p.eventType === "DELETE" ? p.old : p.new);
     const apply = () => { if (p.eventType === "DELETE") rows.delete(pkOf(p.old)); else rows.set(pkOf(p.new), p.new); };
     if (running) patches.push(apply);
@@ -300,7 +321,22 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     emit();
   });
   (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });
-  channel.subscribe((status) => { if (status === "SUBSCRIBED") { full = true; soon(); } });
+  if (channel) channel.subscribe((status) => { if (status === "SUBSCRIBED") { full = true; soon(); } });
+
+  let marks = null, asking = false;
+  const feel = async () => {
+    if (asking || (typeof document !== "undefined" && document.hidden)) return;
+    asking = true;
+    try {
+      const now = unwrap(await withTimeout(db.rpc(src.pulse), 10000)) || {};
+      if (marks) for (const v of new Set([...Object.keys(marks), ...Object.keys(now)])) if (marks[v] !== now[v]) pending.add(v);
+      marks = now;
+      if (alive && pending.size) flush();
+    } catch { /* the slow refresh goes on; a database without the function has only that */ }
+    asking = false;
+  };
+  if (src.pulse) feel();
+  const pulse = src.pulse ? setInterval(feel, PULSE_MS) : null;
 
   flush();
   const poll = setInterval(() => {
@@ -311,8 +347,9 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
   return () => {
     alive = false;
     clearInterval(poll);
+    clearInterval(pulse);
     clearTimeout(timer);
-    db.removeChannel(channel);
+    if (channel) db.removeChannel(channel);
   };
 }
 
@@ -486,7 +523,7 @@ export async function takenLoginIds(db, ids) {
 }
 
 /* One PIN per student, for all of their instructors. For the numbers that already have a class: { no: { pin, mixed, ids } }, where mixed
-   means their classes have different PINs and ids are all of their row ids (null when the caller does not teach them).
+   means their classes have different PINs and ids are all of their row ids. pin and ids are null when the student is not the caller's (yet).
    Resolves to null on a database that has not had the SHARED PIN part of schema.sql run. */
 export async function studentPins(db, nos) {
   const found = {};
@@ -525,8 +562,12 @@ export async function addStudent(db, meta, { id, name, sec }, roster) {
   const pin = had || makePin();
   const key = await recordKey(salt, rowId, pin);
   unwrap(await db.rpc("upsert_students", { p_rows: [{ id: rowId, name: name.trim(), sec, pin, key }] }));
-  return { id: rowId, no, pin, hadPin: Boolean(had) };
+  return { id: rowId, no, pin, hadPin: Boolean(had), waiting: Boolean(known && !known.pin) };
 }
+/* What to tell the instructor who just added a student (r: the answer of addStudent). */
+export const addedText = (r) => "Student number " + r.no + ". " + (r.waiting
+  ? "They already have a PIN from another instructor, and it will open this class too: the next time they sign in, they are asked if the class is theirs. Give them the PIN below only if they lost that one; it opens just this class, until they say yes."
+  : r.hadPin ? "They already have a PIN from another class, and it opens this one too:" : "Give this PIN to the student privately:");
 
 export async function removeStudent(db, id, key) {
   unwrap(await db.rpc("delete_students", { p_rows: [{ id, key }] }));
@@ -600,7 +641,7 @@ export async function importData(db, parsedIn, { meta, sections, roster, details
   const sectionRows = parsed.sections.map((sec) => sectionRow(sec.id, mergeSection((sections || {})[sec.id], sec)));
   if (sectionRows.length) unwrap(await db.rpc("save_sections", { p_rows: sectionRows }));
 
-  let created = 0, kept = 0;
+  let created = 0, kept = 0, waiting = 0;
   const seen = new Set();
   const rows = [];
   const live = { ...rosterNow };   // roster plus the rows made so far in this import
@@ -621,11 +662,12 @@ export async function importData(db, parsedIn, { meta, sections, roster, details
       pin = (known && known.pin) || r.pin || makePin();
       key = await recordKey(salt, r.id, pin);
       created++;
+      if (known && !known.pin) waiting++;   // another instructor's student, who has to say first that this class is theirs
     }
     seen.add(r.id);
     takenNo.add(safeId(st.id));
     live[r.id] = { name: st.name, sec: st.sec, pin, key };
-    rows.push(clean({ id: r.id, name: st.name, sec: st.sec, pin, key, s: st.s || {} }));
+    rows.push(clean({ id: r.id, name: st.name, sec: st.sec, pin, key, s: st.s || {}, keep: true }));   // keep: a blank cell does not erase a score
     if (onProgress) onProgress(i + 1, parsed.students.length);
   }
 
@@ -643,7 +685,7 @@ export async function importData(db, parsedIn, { meta, sections, roster, details
     removed = gone.length;
   }
 
-  return { created, kept, removed, total: parsed.students.length };
+  return { created, kept, removed, waiting, total: parsed.students.length };
 }
 
 export { normId, safeId };

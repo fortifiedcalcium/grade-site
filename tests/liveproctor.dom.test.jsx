@@ -46,49 +46,12 @@ describe("live proctoring for the instructor", () => {
     const { live } = buildDashboard({ quizzes, attempts: at, students, presence: { "q|k1": { seen: NOW - 500, answered: 1, awaySince: null } }, now: NOW });
     expect(live[0]).toMatchObject({ status: "here", last: { what: "left the page" } });
   });
-  it("shows a change the moment the database sends it", async () => {
-    let change;
-    const rows = Object.entries(presence).map(([k, p]) => ({ quiz_id: "q", key: k.slice(2), seen: new Date(p.seen).toISOString(), answered: p.answered, away_since: p.awaySince && new Date(p.awaySince).toISOString() }));
-    const query = { select: () => query, order: () => query, range: async () => ({ data: rows, error: null }) };
-    const channel = { on: (_e, _f, cb) => { change = cb; return channel; }, subscribe: () => channel };
-    const db = { from: () => query, channel: () => channel, removeChannel: vi.fn(), rpc: async () => ({ data: Date.now(), error: null }) };
-    const { unmount } = render(<QuizDashboard db={db} quizzes={quizzes} attempts={attempts} students={students} onOpenQuiz={() => {}} />);
-    const text = () => screen.getByRole("region", { name: "Live proctoring" }).textContent;
-    await waitFor(() => expect(text()).toMatch(/1 off the page/));
-    expect(text()).toMatch(/left the page/);
-    act(() => change({ eventType: "UPDATE", new: { ...rows[0], away_since: new Date().toISOString() } }));
-    expect(text()).toMatch(/2 off the page/);
-    unmount();
-    expect(db.removeChannel).toHaveBeenCalled();
-  });
-  it("a slow read that began before a live update does not bring the old status back", async () => {
-    vi.useFakeTimers();
-    try {
-      let change, slow = null;
-      const row = (away) => ({ quiz_id: "q", key: "k1", seen: new Date().toISOString(), answered: 1, away_since: away ? new Date().toISOString() : null });
-      const query = { select: () => query, order: () => query, range: () => { const data = [row(false)]; return slow ? new Promise((r) => { slow = () => r({ data, error: null }); }) : Promise.resolve({ data, error: null }); } };
-      const channel = { on: (_e, _f, cb) => { change = cb; return channel; }, subscribe: () => channel };
-      const db = { from: () => query, channel: () => channel, removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
-      render(<QuizDashboard db={db} quizzes={quizzes} attempts={{ "q|k1": attempts["q|k1"] }} students={students} onOpenQuiz={() => {}} />);
-      const text = () => screen.getByRole("region", { name: "Live proctoring" }).textContent;
-      const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-      await pass(100);
-      slow = () => {};
-      await pass(1600);                                                   // a backup read is on its way, with "on the quiz" in it
-      act(() => change({ eventType: "UPDATE", new: row(true) }));
-      expect(text()).toMatch(/1 off the page/);
-      slow();
-      await pass(100);
-      expect(text()).toMatch(/1 off the page/);
-    } finally { vi.useRealTimers(); }
-  });
   it("follows every leave and return within seconds even when no live update ever arrives", async () => {
     vi.useFakeTimers();
     try {
       const row = { quiz_id: "q", key: "k1", seen: new Date().toISOString(), answered: 1, away_since: null };
       const query = { select: () => query, order: () => query, range: async () => ({ data: [{ ...row, seen: new Date().toISOString() }], error: null }) };
-      const channel = { on: () => channel, subscribe: () => channel };   // silent
-      const db = { from: () => query, channel: () => channel, removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
+      const db = { from: () => query, channel: vi.fn(), removeChannel() {}, rpc: async () => ({ data: Date.now(), error: null }) };
       render(<QuizDashboard db={db} quizzes={quizzes} attempts={{ "q|k1": attempts["q|k1"] }} students={students} onOpenQuiz={() => {}} />);
       const text = () => screen.getByRole("region", { name: "Live proctoring" }).textContent;
       const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
@@ -101,6 +64,7 @@ describe("live proctoring for the instructor", () => {
         await pass(1700);
         expect(text()).toMatch(/1 on the quiz/);
       }
+      expect(db.channel).not.toHaveBeenCalled();   // see "live updates" in schema.sql
     } finally { vi.useRealTimers(); }
   });
   it("still lists who is taking a quiz when the database does not have the live part yet", async () => {

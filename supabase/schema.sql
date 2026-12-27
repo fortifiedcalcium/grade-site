@@ -90,6 +90,9 @@ create table if not exists public.enrollments (
 );
 create index if not exists enrollments_sec_idx on public.enrollments (sec);
 create index if not exists enrollments_student_idx on public.enrollments (student_no);
+-- False while a class waits for the student. An instructor can add any student number, so a student who already has classes with someone
+-- else must first say that the new class is theirs (confirm_class): until then its instructor gets no PIN and changes nothing outside it.
+alter table public.enrollments add column if not exists confirmed boolean not null default true;
 
 create table if not exists public.admins (
   user_id uuid primary key references auth.users (id) on delete cascade
@@ -118,10 +121,10 @@ create or replace function public.can_manage_section(p_sec text) returns boolean
   )
 $$;
 
--- True when the caller manages at least one section this student is enrolled in.
+-- True when the caller manages at least one section this student is enrolled in and (see enrollments.confirmed) belongs to.
 create or replace function public.can_see_student(p_no text) returns boolean
   language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.enrollments e where e.student_no = p_no and public.can_manage_section(e.sec))
+  select exists (select 1 from public.enrollments e where e.student_no = p_no and e.confirmed and public.can_manage_section(e.sec))
 $$;
 
 -- True when an enrollment with this row id / key already belongs to a section the caller cannot manage. Security definer so it
@@ -465,7 +468,7 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   return (select coalesce(jsonb_object_agg(p.student_no, p.photo), '{}'::jsonb)
-            from public.enrollments e join public.student_photos p on p.student_no = e.student_no where e.sec = p_sec);
+            from public.enrollments e join public.student_photos p on p.student_no = e.student_no where e.sec = p_sec and public.can_see_student(e.student_no));
 end $$;
 
 -- An instructor takes down the picture of one of their own students.
@@ -536,7 +539,8 @@ begin
   delete from public.subjects s where not exists (select 1 from public.sections x where x.subject_code = s.code);
 end $$;
 
--- p_rows: [{ "id" (row id), "name", "sec", "pin", "key", "s" (optional scores) }]
+-- p_rows: [{ "id" (row id), "name", "sec", "pin", "key", "s" (optional scores), "keep" (optional) }]
+-- With "keep" (an import) an item that "s" leaves out keeps the score it has, for example one a quiz wrote. Without it, "s" replaces all scores.
 create or replace function public.upsert_students(p_rows jsonb) returns void
   language plpgsql security definer set search_path = public as $$
 begin
@@ -554,9 +558,16 @@ begin
      order by public.student_no_of(r ->> 'id')
   on conflict (student_no) do update set name = excluded.name
     where not exists (select 1 from public.enrollments e where e.student_no = students.student_no and not public.can_manage_section(e.sec));
-  insert into public.enrollments (login_id, student_no, sec, pin, key, scores, updated)
-    select r ->> 'id', public.student_no_of(r ->> 'id'), r ->> 'sec', r ->> 'pin', r ->> 'key', coalesce(r -> 's', '{}'::jsonb), now()
-      from jsonb_array_elements(p_rows) r
+  insert into public.enrollments (login_id, student_no, sec, pin, key, scores, confirmed, updated)
+    select r ->> 'id', n.no, r ->> 'sec', r ->> 'pin', r ->> 'key',
+           case when (r ->> 'keep')::boolean then
+             coalesce((select jsonb_object_agg(o.key, o.value) from public.enrollments e, jsonb_each(e.scores) o
+                        where e.login_id = r ->> 'id' and o.key in   -- only items the section still has
+                          (select i ->> 'k' from public.sections x, jsonb_array_elements(x.scheme -> 'categories') c, jsonb_array_elements(c -> 'items') i
+                            where x.id = r ->> 'sec')), '{}'::jsonb)
+           else '{}'::jsonb end || coalesce(r -> 's', '{}'::jsonb),
+           not exists (select 1 from public.enrollments e where e.student_no = n.no) or public.can_see_student(n.no), now()
+      from jsonb_array_elements(p_rows) r cross join lateral (select public.student_no_of(r ->> 'id') as no) n
   on conflict (login_id) do update
     set student_no = excluded.student_no, sec = excluded.sec, pin = excluded.pin, key = excluded.key,
         scores = excluded.scores, updated = now(),
@@ -601,7 +612,8 @@ begin
   update public.enrollments set pin = p_pin, key = p_new_key, emailed = null, updated = now() where login_id = p_id;
 end $$;
 
--- p_rows: [{ "id" (row id), "email" }]; an empty or null email clears it. The email belongs to the student.
+-- p_rows: [{ "id" (row id), "email" }]; an empty or null email clears it. The email belongs to the student,
+-- so a class that waits for the student (enrollments.confirmed) cannot change it.
 create or replace function public.set_student_emails(p_rows jsonb) returns void
   language plpgsql security definer set search_path = public as $$
 begin
@@ -610,11 +622,11 @@ begin
   update public.enrollments e
      set emailed = case when lower(coalesce(nullif(btrim(r ->> 'email'), ''), '')) = lower(coalesce(st.email, '')) then e.emailed else null end
     from jsonb_array_elements(p_rows) r, public.students st
-   where e.login_id = r ->> 'id' and st.student_no = e.student_no and public.can_manage_section(e.sec);
+   where e.login_id = r ->> 'id' and st.student_no = e.student_no and public.can_manage_section(e.sec) and public.can_see_student(e.student_no);
   update public.students st
      set email = nullif(btrim(r ->> 'email'), '')
     from jsonb_array_elements(p_rows) r join public.enrollments e on e.login_id = r ->> 'id'
-   where st.student_no = e.student_no and public.can_manage_section(e.sec);
+   where st.student_no = e.student_no and public.can_manage_section(e.sec) and public.can_see_student(e.student_no);
 end $$;
 
 -- p_ids: ["row id", ...]; called after the PIN email was sent
@@ -712,7 +724,16 @@ create or replace function public.log_quiz_event(p_key text, p_quiz text, p_type
   returning violations
 $$;
 
--- Saves the answers of an attempt that is still open and within its time. Returns the newest revision stored (higher than p_rev
+-- True when the attempt reached the quiz's warning limit more than 30 seconds ago: the page submits by itself at the limit, so
+-- whatever comes later was not answered on the page. Every warning adds one event, so the last allowed one tells when that was.
+create or replace function public.quiz_warned_out(p_key text, p_quiz text) returns boolean
+  language sql stable security definer set search_path = public as $$
+  select coalesce(q.lockdown and a.violations >= q.max_violations
+      and now() > coalesce(to_timestamp((a.events -> (q.max_violations - 1) ->> 't')::numeric / 1000), a.started) + interval '30 seconds', false)
+    from public.quiz_attempts a join public.quizzes q on q.id = a.quiz_id where a.quiz_id = p_quiz and a.key = p_key
+$$;
+
+-- Saves the answers of an attempt that is still open, within its time and below its warning limit. Returns the newest revision stored (higher than p_rev
 -- when another device is ahead), or null when there is nothing open to save to. It never changes the score or the clock.
 create or replace function public.save_quiz_answers(p_key text, p_quiz text, p_answers jsonb, p_rev bigint) returns bigint
   language plpgsql security definer set search_path = public as $$
@@ -723,6 +744,7 @@ begin
   if a.quiz_id is null or a.submitted is not null then return null; end if;
   select time_limit into v_limit from public.quizzes where id = p_quiz;
   if v_limit is not null and now() > a.started + make_interval(mins => v_limit) + interval '30 seconds' then return null; end if;
+  if public.quiz_warned_out(p_key, p_quiz) then return null; end if;
   if jsonb_typeof(p_answers) is distinct from 'object' or p_rev is null then return null; end if;
   insert into public.quiz_drafts as d (quiz_id, key, answers, rev) values (p_quiz, p_key, p_answers, p_rev)
   on conflict (quiz_id, key) do update set answers = excluded.answers, rev = excluded.rev, updated = now()
@@ -734,9 +756,10 @@ end $$;
 -- Scores the answers on the server ({ questionId: choice index | true | false }) and puts the result in the grade item.
 -- After the time limit (30 seconds of grace for the network) the attempt is recorded as late, and what is sent is ignored: only the
 -- answers the server itself saved in time (save_quiz_answers refuses anything later) are graded. With none saved it scores 0.
+-- The same goes for a submit that comes after the warning limit ("over"), which is not marked late.
 create or replace function public.submit_quiz(p_key text, p_quiz text, p_answers jsonb) returns jsonb
   language plpgsql security definer set search_path = public as $$
-declare q public.quizzes; a public.quiz_attempts; pts numeric := 0; tot numeric := 0; is_late boolean; shown numeric; rev jsonb; graded jsonb;
+declare q public.quizzes; a public.quiz_attempts; pts numeric := 0; tot numeric := 0; is_late boolean; is_over boolean; shown numeric; rev jsonb; graded jsonb;
 begin
   -- `for update` locks the attempt: a second submit arriving at the same moment waits, then sees it is already submitted
   select * into a from public.quiz_attempts where quiz_id = p_quiz and key = p_key for update;
@@ -745,8 +768,9 @@ begin
   select * into q from public.quizzes where id = p_quiz;
   if jsonb_typeof(p_answers) is distinct from 'object' then p_answers := '{}'::jsonb; end if;
   is_late := q.time_limit is not null and now() > a.started + make_interval(mins => q.time_limit) + interval '30 seconds';
+  is_over := public.quiz_warned_out(p_key, p_quiz);
   graded := p_answers;
-  if is_late then
+  if is_late or is_over then
     select answers into graded from public.quiz_drafts where quiz_id = p_quiz and key = p_key;
     graded := coalesce(graded, '{}'::jsonb);
   end if;
@@ -761,8 +785,8 @@ begin
     update public.enrollments set scores = jsonb_set(scores, array[q.item_key], to_jsonb(shown)), acknowledged = null, updated = now() where key = p_key;
   end if;
   rev := public.quiz_review(p_key, p_quiz);
-  return jsonb_build_object('points', pts, 'total', tot, 'late', is_late, 'score', shown, 'review', rev,
-    'graded', case when is_late then (select count(*) from jsonb_object_keys(graded)) end);   -- late: how many saved answers counted
+  return jsonb_build_object('points', pts, 'total', tot, 'late', is_late, 'over', is_over, 'score', shown, 'review', rev,
+    'graded', case when is_late or is_over then (select count(*) from jsonb_object_keys(graded)) end);   -- late or over: how many saved answers counted
 end $$;
 
 -- Lets a student take a quiz again: removes the attempt and the score it wrote.
@@ -788,11 +812,22 @@ begin
   delete from public.quiz_attempts where quiz_id in (select id from public.quizzes where sec = p_sec);
 end $$;
 
-revoke execute on function public.save_quiz_answers(text, text, jsonb, bigint), public.quiz_review(text, text), public.get_quizzes(text), public.start_quiz(text, text), public.log_quiz_event(text, text, text),
+-- { quiz id: fingerprint } of the caller's quizzes. It changes when any attempt does, so the instructor's page can ask often and read
+-- again only the quiz that changed. The attempts are not in the live updates: see "live updates" near the end.
+create or replace function public.quiz_pulse() returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(x.quiz_id, x.mark), '{}'::jsonb) from (
+    select a.quiz_id, md5(string_agg(concat_ws(' ', a.key, a.started, a.violations, a.submitted), ',' order by a.key)) as mark
+      from public.quiz_attempts a join public.quizzes q on q.id = a.quiz_id join public.sections s on s.id = q.sec
+     where public.is_admin() and (public.is_super() or s.owner = auth.uid())
+     group by a.quiz_id) x
+$$;
+
+revoke execute on function public.quiz_warned_out(text, text), public.quiz_pulse(), public.save_quiz_answers(text, text, jsonb, bigint), public.quiz_review(text, text), public.get_quizzes(text), public.start_quiz(text, text), public.log_quiz_event(text, text, text),
   public.submit_quiz(text, text, jsonb), public.reset_quiz_attempt(text, text), public.clear_quiz_attempts(text) from public, anon, authenticated;
 grant execute on function public.save_quiz_answers(text, text, jsonb, bigint), public.quiz_review(text, text), public.get_quizzes(text), public.start_quiz(text, text), public.log_quiz_event(text, text, text),
   public.submit_quiz(text, text, jsonb) to anon, authenticated;
-grant execute on function public.reset_quiz_attempt(text, text), public.clear_quiz_attempts(text) to authenticated;
+grant execute on function public.reset_quiz_attempt(text, text), public.clear_quiz_attempts(text), public.quiz_pulse() to authenticated;
 
 -- BEGIN LIVE STATUS (this part can be run on its own in a database that already has the rest)
 -- ---------------------------------------------------------------- live proctoring: who is connected during a quiz
@@ -846,12 +881,6 @@ revoke execute on function public.quiz_status(text, text, int, boolean), public.
 grant execute on function public.quiz_status(text, text, int, boolean) to anon, authenticated;
 grant execute on function public.server_time() to authenticated;
 
-do $$
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    begin alter publication supabase_realtime add table public.quiz_presence; exception when duplicate_object then null; end;
-  end if;
-end $$;
 -- END LIVE STATUS
 
 revoke execute on function
@@ -871,25 +900,27 @@ grant execute on function
 -- BEGIN SHARED PIN (this part can be run on its own; it is safe to run again)
 -- ---------------------------------------------------------------- one PIN per student, for all of their instructors
 -- Each enrollment keeps its own row id and key, but a student uses the same PIN in every class, also with different instructors.
--- Every instructor of the student can see and replace it. The keys are made in the browser (src/lib/keys.js), so a change of PIN
+-- Every instructor of the student can see and replace it, once the student confirmed their class (enrollments.confirmed). The keys are made in the browser (src/lib/keys.js), so a change of PIN
 -- has to bring the new key of every class.
 
 -- p_nos: ["student number", ...]. For those who have a class: [{ "no", "pin", "mixed", "ids" }]. The PIN is the one of the class they were
--- added to first; mixed = their classes do not all have the same one; ids (every row id) only for the caller's own students.
+-- added to first; mixed = their confirmed classes do not all have the same one; ids = the row ids of those. Except for "no", everything is
+-- null when the student is not (or not yet) the caller's.
 create or replace function public.student_pins(p_nos jsonb) returns jsonb
   language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.require_admin();
-  return (select coalesce(jsonb_agg(jsonb_build_object('no', x.student_no, 'pin', x.pin, 'mixed', x.mixed,
-                                                       'ids', case when public.can_see_student(x.student_no) then x.ids end)), '[]'::jsonb)
-            from (select e.student_no, (array_agg(e.pin order by (e.login_id = e.student_no) desc, e.login_id))[1] as pin,
+  return (select coalesce(jsonb_agg(case when x.mine then jsonb_build_object('no', x.student_no, 'pin', x.pin, 'mixed', x.mixed, 'ids', x.ids)
+                                         else jsonb_build_object('no', x.student_no, 'pin', null, 'mixed', false, 'ids', null) end), '[]'::jsonb)
+            from (select e.student_no, public.can_see_student(e.student_no) as mine,
+                         (array_agg(e.pin order by (e.login_id = e.student_no) desc, e.login_id))[1] as pin,
                          count(distinct e.pin) > 1 as mixed, jsonb_agg(e.login_id order by e.login_id) as ids
                     from public.enrollments e
-                   where e.student_no in (select jsonb_array_elements_text(p_nos))
+                   where e.confirmed and e.student_no in (select jsonb_array_elements_text(p_nos))
                    group by e.student_no) x);
 end $$;
 
--- p_rows: [{ "no", "pin", "rows": [{ "id" (row id), "key" }] }], with every class of the student. All of them change, or none does.
+-- p_rows: [{ "no", "pin", "rows": [{ "id" (row id), "key" }] }], with every confirmed class of the student. All of them change, or none does.
 create or replace function public.set_student_pins(p_rows jsonb) returns void
   language plpgsql security definer set search_path = public as $$
 declare r jsonb; v_no text; v_pin text;
@@ -901,8 +932,8 @@ begin
     if coalesce(v_pin, '') = '' or exists (select 1 from jsonb_array_elements(r -> 'rows') k where coalesce(k ->> 'key', '') = '') then
       raise exception 'PIN or key missing';
     end if;
-    perform 1 from public.enrollments where student_no = v_no order by login_id for update;
-    if (select array_agg(e.login_id order by e.login_id) from public.enrollments e where e.student_no = v_no)
+    perform 1 from public.enrollments where student_no = v_no and confirmed order by login_id for update;
+    if (select array_agg(e.login_id order by e.login_id) from public.enrollments e where e.student_no = v_no and e.confirmed)
        is distinct from (select array_agg(k ->> 'id' order by k ->> 'id') from jsonb_array_elements(r -> 'rows') k) then
       raise exception 'The classes of student % just changed. Please try again.', v_no;
     end if;
@@ -912,8 +943,48 @@ begin
      where e.login_id = k ->> 'id' and (e.pin, e.key) is distinct from (v_pin, k ->> 'key');
   end loop;
 end $$;
-revoke execute on function public.student_pins(jsonb), public.set_student_pins(jsonb) from public, anon, authenticated;
+
+-- Classes that wait for the student whose keys these are: [{ "id" (row id), "sec" }]. Only the key of a confirmed class counts, so an
+-- instructor who added someone else's student cannot use the key of their own class to get further.
+create or replace function public.new_classes(p_keys text[]) returns jsonb
+  language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', e.login_id, 'sec', e.sec) order by e.sec), '[]'::jsonb)
+    from public.enrollments e
+   where not e.confirmed and e.student_no in (select k.student_no from public.enrollments k where k.key = any (p_keys[1:50]) and k.confirmed)
+$$;
+
+-- The student says that a waiting class is theirs: from now on it has the PIN they signed in with. p_key is the key that PIN gives for the
+-- class (made in the browser). Scores and quiz attempts stay. False when the keys are not the student's or nothing waits.
+create or replace function public.confirm_class(p_keys text[], p_id text, p_key text) returns boolean
+  language plpgsql security definer set search_path = public as $$
+declare v_no text; v_pin text;
+begin
+  select k.student_no, k.pin into v_no, v_pin from public.enrollments k
+   where k.key = any (p_keys[1:50]) and k.confirmed and k.student_no = public.student_no_of(p_id) limit 1;
+  if v_no is null or coalesce(p_key, '') !~ '^[0-9a-f]{32}$' then return false; end if;
+  update public.enrollments set confirmed = true, pin = v_pin, key = p_key, emailed = null, updated = now()
+   where login_id = p_id and student_no = v_no and not confirmed;
+  return found;
+end $$;
+
+-- When a student's last confirmed class is deleted, the instructor who still has them becomes their instructor (the first one, if several).
+create or replace function public.keep_one_confirmed() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.enrollments where student_no = old.student_no and confirmed) then
+    update public.enrollments e set confirmed = true
+      from public.sections s
+     where e.student_no = old.student_no and s.id = e.sec and s.owner is not distinct from
+           (select x.owner from public.enrollments n join public.sections x on x.id = n.sec where n.student_no = old.student_no order by n.login_id limit 1);
+  end if;
+  return null;
+end $$;
+drop trigger if exists enrollments_keep_confirmed on public.enrollments;
+create trigger enrollments_keep_confirmed after delete on public.enrollments for each row execute function public.keep_one_confirmed();
+
+revoke execute on function public.student_pins(jsonb), public.set_student_pins(jsonb), public.new_classes(text[]), public.confirm_class(text[], text, text), public.keep_one_confirmed() from public, anon, authenticated;
 grant execute on function public.student_pins(jsonb), public.set_student_pins(jsonb) to authenticated;
+grant execute on function public.new_classes(text[]), public.confirm_class(text[], text, text) to anon, authenticated;
 -- END SHARED PIN
 
 -- ---------------------------------------------------------------- automatic deletion, one year after the semester
@@ -1024,6 +1095,9 @@ $cron$;
 -- END RETENTION
 
 -- ---------------------------------------------------------------- live updates for the instructor screens
+-- BEGIN LIVE UPDATES
+-- quiz_attempts and quiz_presence must stay OUT: a live "deleted" message goes to every listener, whatever the access rules say, and it
+-- carries the primary key, which in these two tables holds the student's secret key. The app reads them again every few seconds instead.
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
@@ -1033,9 +1107,11 @@ begin
     begin alter publication supabase_realtime add table public.students;      exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.enrollments;   exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.quizzes;       exception when duplicate_object then null; end;
-    begin alter publication supabase_realtime add table public.quiz_attempts; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime drop table public.quiz_attempts; exception when undefined_object or undefined_table then null; end;
+    begin alter publication supabase_realtime drop table public.quiz_presence; exception when undefined_object or undefined_table then null; end;
   end if;
 end $$;
+-- END LIVE UPDATES
 
 -- ---------------------------------------------------------------- make an instructor
 -- 1. Register on the site's instructor page (and confirm the email if Supabase asks you to).

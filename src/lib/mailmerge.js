@@ -21,6 +21,7 @@ export function firstName(name) {
 export function buildMailMergeRows(roster, sections, link) {
   const secName = (id) => (sections[id] && sections[id].name) || id;
   return Object.entries(roster)
+    .filter(([, r]) => !r.waiting)   // they use the PIN another instructor gave them
     .map(([id, r]) => ({ id, r, sec: secName(r.sec) }))
     .sort((a, b) => a.sec.localeCompare(b.sec) || a.r.name.localeCompare(b.r.name))
     .map(({ id, r, sec }) => ["", studentNo(id), r.name, firstName(r.name), sec, r.pin, link, ""]);

@@ -5,7 +5,7 @@ import { Empty } from "../../Siklab.jsx";
 import { ask, tell, tellFailed } from "../../Dialog.jsx";
 import Busy from "../../Busy.jsx";
 import Menu from "../../Menu.jsx";
-import { addStudent, removeStudent, removeStudents, resetPin, mixedPins, unifyPins, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
+import { addedText, addStudent, removeStudent, removeStudents, resetPin, mixedPins, unifyPins, saveEmails, markEmailed, removeStudentPhoto, sectionPhotos } from "../../lib/db.js";
 import { useSelection } from "../../lib/useSelection.js";
 import { csvCell, downloadText } from "../../lib/util.js";
 import { buildMailMergeRows, mailMergeCsv } from "../../lib/mailmerge.js";
@@ -62,6 +62,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
     [roster, activeId, q]
   );
 
+  const waiting = rows.filter(([, r]) => r.waiting).length;
   const sel = useSelection(rows.map(([id]) => id));
   const removeSelected = async () => {
     const list = rows.filter(([id]) => sel.has(id)).map(([id, r]) => ({ id, key: r.key }));
@@ -77,7 +78,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
   };
 
   const newPin = async (id, r) => {
-    if (!(await ask({ title: "Make a new PIN for " + r.name + "?", text: "The old PIN will stop working in all of their classes, also those with other instructors.", confirm: "Make new PIN", icon: "key" }))) return;
+    if (!(await ask({ title: "Make a new PIN for " + r.name + "?", text: r.waiting ? "It opens only this class. The PIN from their other instructor stays the same." : "The old PIN will stop working in all of their classes, also those with other instructors.", confirm: "Make new PIN", icon: "key" }))) return;
     guard(async () => {
       const p = await resetPin(db, meta, id, r);
       setMsg("New PIN for " + studentNo(id) + ": " + p);
@@ -104,7 +105,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
       const r = await addStudent(db, meta, { id: form.id, name: form.name, sec: activeId }, roster);
       setForm({ id: "", name: "" });
       setMsg("Added " + r.no + ". PIN: " + r.pin);
-      tell({ title: "Student added", text: "Student number " + r.no + ". " + (r.hadPin ? "They already have a PIN from another class, and it opens this one too:" : "Give this PIN to the student privately:"), code: r.pin, tone: "ok" });
+      tell({ title: "Student added", text: addedText(r), code: r.pin, tone: "ok" });
     });
   };
 
@@ -123,14 +124,14 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
     guard(async () => {
       const rows = parseEmailCsv(await file.text());
       // a student in several sections has one roster row per section; the email applies to all of them
-      const rowIds = (no) => Object.keys(roster).filter((id) => studentNo(id) === safeId(no));
+      const rowIds = (no) => Object.keys(roster).filter((id) => studentNo(id) === safeId(no) && !roster[id].waiting);
       const good = rows.filter((r) => rowIds(r.id).length && isValidEmail(r.email)).flatMap((r) => rowIds(r.id).map((id) => ({ ...r, id })));
       const bad = rows.length - rows.filter((r) => rowIds(r.id).length && isValidEmail(r.email)).length;
       if (!good.length) throw new Error("No usable rows. The file needs a 'Student no.' column and an 'Email' column.");
       await saveEmails(db, good.map((r) => ({ id: r.id, email: r.email })));
       const sent = good.filter((r) => r.sent).map((r) => r.id);
       if (sent.length) await markEmailed(db, sent);
-      setMsg("Saved " + good.length + " email" + (good.length === 1 ? "" : "s") + (sent.length ? "; " + sent.length + " marked as already emailed" : "") + (bad ? "; ignored " + bad + " row" + (bad === 1 ? "" : "s") + " (unknown student number or invalid email)." : "."));
+      setMsg("Saved " + good.length + " email" + (good.length === 1 ? "" : "s") + (sent.length ? "; " + sent.length + " marked as already emailed" : "") + (bad ? "; ignored " + bad + " row" + (bad === 1 ? "" : "s") + " (unknown student number, invalid email, or a student who has not confirmed your class yet)." : "."));
     });
   };
 
@@ -171,6 +172,9 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
         </div>
       )}
       {msg && <div className="banner info" role="status"><Icon name="info" /> {msg}</div>}
+      {waiting > 0 && (
+        <p className="banner info noprint"><Icon name="hourglass" /> {waiting === 1 ? "1 student here already has" : waiting + " students here already have"} a PIN from another instructor. The next time they sign in with it, they are asked if your class is theirs. After they say yes, that PIN opens your class too and you can see it here. Until then the PIN shown opens only your class.</p>
+      )}
       {mixed.length > 0 && (
         <section className="banner info noprint shared-pins" aria-label="Students with more than one PIN">
           <p><Icon name="key" /> {mixed.length === 1 ? "1 student has" : mixed.length + " students have"} a different PIN in another class. A student can use one PIN for all of their classes; scores stay separate.</p>
@@ -198,9 +202,9 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
                   <td>{photos[studentNo(id)]
                     ? <span className="who"><button type="button" className="avatar noprint" onClick={() => showPhoto(id, r)} aria-label={"Picture of " + r.name}><img src={photos[studentNo(id)]} alt="" /></button>{r.name}</span>
                     : r.name}</td>
-                  <td className="noprint" data-label="Email"><input type="email" aria-label={"Email of " + r.name} defaultValue={r.email || ""} key={id + (r.email || "")} placeholder="name@example.com" onBlur={(e) => changeEmail(id, r, e.target.value)} />
+                  <td className="noprint" data-label="Email"><input type="email" aria-label={"Email of " + r.name} disabled={r.waiting} defaultValue={r.email || ""} key={id + (r.email || "")} placeholder="name@example.com" onBlur={(e) => changeEmail(id, r, e.target.value)} />
                     {r.emailed ? <div className="muted small">PIN emailed {new Date(r.emailed).toLocaleDateString()}</div> : null}</td>
-                  <td className="mono" data-label="PIN">{show ? r.pin : "••••••"}</td>
+                  <td className="mono" data-label="PIN">{show ? r.pin : "••••••"}{r.waiting && <div className="muted small waiting-note">Waiting for the student</div>}</td>
                   <td className="noprint right"><div className="actions">
                     <button className="btn small" disabled={busy} onClick={() => newPin(id, r)}><Icon name="key" /> Reset PIN</button>
                     <button className="btn small danger" disabled={busy} onClick={() => removeOne(id, r)}><Icon name="trash" /> Delete</button></div></td>
@@ -216,7 +220,7 @@ export default function PinsTab({ db, meta, sections, roster, user }) {
         <input aria-label="Full name" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <button className="btn primary" disabled={busy}><Icon name="plus" /> Add</button>
       </form>
-      <p className="muted small noprint">Give each student their own PIN privately. A student has one PIN for all of their classes, and each of their instructors can see and reset it. Treat the PIN list like a grade sheet: it is personal data.</p>
+      <p className="muted small noprint">Give each student their own PIN privately. A student has one PIN for all of their classes, and each of their instructors can see and reset it once the student has confirmed the class. Treat the PIN list like a grade sheet: it is personal data.</p>
     </>
   );
 }

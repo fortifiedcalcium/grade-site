@@ -39,6 +39,7 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
   const { record, section, meta } = data;
   const [tab, setTab] = useState(initialTab);
   const [sharing, setSharing] = useState(false);
+  const [inQuiz, setInQuiz] = useState(false);   // a quiz is being answered: nothing here may close it before it is submitted
   const view = useMemo(() => {
     if (!section || !section.scheme) return null;
     const ordered = inRecordOrder(section).scheme;   // Activities, Quizzes, Project, Attendance, Midterm, Final
@@ -65,29 +66,30 @@ export function GradeView({ data, onRefresh, onLogout, onAcknowledge, onSwitch =
         <div className="row">
           {data.others && data.others.length > 1 && (
             <label className="inline">Section
-              <select value={data.key} disabled={busy} onChange={(e) => onSwitch(e.target.value)} aria-label="Section">
+              <select value={data.key} disabled={busy || inQuiz} onChange={(e) => onSwitch(e.target.value)} aria-label="Section">
                 {data.others.map((o) => <option key={o.key} value={o.key}>{(o.section && o.section.term ? o.section.term + " · " : "") + (o.section && o.section.subject && o.section.subject.code ? o.section.subject.code + " · " : "") + ((o.section && o.section.name) || o.record.sec)}</option>)}
               </select>
             </label>
           )}
-          <button className="btn ghost" onClick={onRefresh} disabled={busy}><Icon name="refresh" /> {busy ? "Refreshing…" : "Refresh"}</button>
-          <button className="btn ghost" onClick={onLogout}><Icon name="logout" /> Sign out</button>
+          <button className="btn ghost" onClick={onRefresh} disabled={busy || inQuiz}><Icon name="refresh" /> {busy ? "Refreshing…" : "Refresh"}</button>
+          <button className="btn ghost" onClick={onLogout} disabled={inQuiz}><Icon name="logout" /> Sign out</button>
         </div>
       </header>
       <Tabs className="tabs dock" label="Your class record">
         {(quizApi ? [...TABS, ["quizzes", "Quizzes", "quiz"]] : TABS).map(([id, label, icon]) => (
-          <Tab key={id} id={id} on={tab === id} onPick={setTab}><Icon3D name={icon} on={tab === id} /> {label}</Tab>
+          <Tab key={id} id={id} on={tab === id} onPick={setTab} locked={inQuiz}><Icon3D name={icon} on={tab === id} /> {label}</Tab>
         ))}
       </Tabs>
+      {inQuiz && <p className="muted small quiz-locked"><Icon name="lock" size={16} /> The rest of the portal opens again after you submit your quiz.</p>}
       <TabPanel id={tab}>
 
-      {tab === "quizzes" && quizApi && <QuizPanel quizApi={quizApi} quizKey={data.key} onSubmitted={onQuizSubmitted} />}
+      {tab === "quizzes" && quizApi && <QuizPanel quizApi={quizApi} quizKey={data.key} onSubmitted={onQuizSubmitted} onOpen={setInQuiz} />}
 
       {tab === "summary" && (
         <div className={"overview" + (view ? "" : " plain")}>
           {view && (
             view.grade.pending
-              ? <Badge label="Final grade" word="Pending">The final exam has not been recorded yet.</Badge>
+              ? <Badge label="Final grade" word={view.grade.status}>{view.grade.mark ? "Your final exam is marked " + view.grade.mark + ", so there is no final grade. Talk to your instructor about it." : "The final exam has not been recorded yet."}</Badge>
               : <Badge label="Final grade" value={fmt2(view.grade.total)}><strong>{view.grade.remarks}</strong>, equivalent <strong>{view.grade.equiv.toFixed(2)}</strong></Badge>
           )}
 
@@ -248,10 +250,35 @@ export default function StudentPortal() {
     }
   };
 
+  /* Another instructor added this student to a class: it opens, and that instructor sees the PIN, only after the student says it is theirs. */
+  const askWaiting = async (found) => {
+    const keys = found.others.map((o) => o.key);
+    let next = found;
+    for (const w of found.waiting || []) {
+      const x = w.section, name = [x.subject && x.subject.code, x.name].filter(Boolean).join(" · ");
+      setBusy(false);
+      const yes = await ask({ title: "Is " + name + " your class?",
+        text: (x.instructor || "An instructor") + " added you to it. If you say yes, your PIN opens this class too, and its instructor can see and reset your PIN.\n\nIf it is not your class, choose Not now and tell your own instructor.",
+        confirm: "Yes, it is mine", cancel: "Not now", icon: "key" });
+      setBusy(true);
+      if (!yes) continue;
+      try {
+        await api.confirmClass(keys, w);
+        keys.push(w.key);
+        next = await api.restore(keys, found.key);
+      } catch (e) { tellFailed("The class was not added", { message: (ERRORS[e.code] && e.code !== "nomatch" ? ERRORS[e.code] : "Something went wrong.") + " You will be asked again the next time you sign in." }); }
+    }
+    return next;
+  };
+
   const submit = (e) => {
     e.preventDefault();
     if (!id.trim() || !pin.trim()) return setError("Enter your student number and PIN.");
-    run(async () => { const found = await api.login(id, pin); remember(WHO, keep, id.trim()); return found; }, "Signing you in…");
+    run(async () => {
+      const found = await api.login(id, pin);
+      remember(WHO, keep, id.trim());
+      return askWaiting(found);
+    }, "Signing you in…");
   };
 
   // a student in several sections: keep the list for the switcher, and refresh this section's entry in it

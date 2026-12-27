@@ -28,6 +28,14 @@ describe("grading", () => {
     expect(g.total).toBe(30);
     expect(g.remarks).toBe("Failed");
   });
+  it("a final exam marked INC or DRP has no final grade, also when the grade is not held for a blank one", () => {
+    for (const [text, status] of [["INC", "INC"], [" drp ", "DRP"], ["see me after class", "Pending"], ["-", "Pending"]]) {
+      expect(computeGrade(scheme, { a1: 10, a2: 10, f1: text })).toMatchObject({ pending: true, status });
+      expect(computeGrade({ ...scheme, holdFinal: false }, { a1: 10, a2: 10, f1: text }).pending).toBe(true);
+    }
+    expect(computeGrade(scheme, { a1: 10, a2: "INC", f1: 50 })).toMatchObject({ pending: false, mark: null });   // only the final exam holds it
+    expect(computeGrade(scheme, { a1: 10, a2: 10, f1: 0 })).toMatchObject({ pending: false, status: "Failed" });
+  });
   it("scale boundaries", () => {
     expect(lookupEquivalent(DEFAULT_SCALE, 74.99)).toBe(5);
     expect(lookupEquivalent(DEFAULT_SCALE, 75)).toBe(3);
