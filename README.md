@@ -10,6 +10,7 @@
 <sub>The screens show made-up students and grades.</sub>
 
 * `/` – students sign in with **student number + PIN** and see their grades (same frame as the instructor page: header, tabs, cards and tables).
+* `/admin` – designated onboarding administrators review instructor applications and manage ordinary instructor access after MFA.
 * `/teacher` – you sign in with email + password, edit scores in a spreadsheet-style grid, import the Excel class record, add and delete students and sections, see/reset PINs, and edit weights and maximum scores.
 
 Stack: Next.js 16 (static export), React 19, Supabase (Postgres + Auth + Realtime), hosted on Firebase Hosting.
@@ -19,8 +20,8 @@ Stack: Next.js 16 (static export), React 19, Supabase (Postgres + Auth + Realtim
 1. https://supabase.com → **New project**. Pick a region near your students and save the database password.
 2. **SQL Editor → New query**: paste all of `supabase/schema.sql` and **Run**. This creates the tables, the access rules, and live updates. It is safe to run again.
 3. **Project Settings → API**: copy the **Project URL** and the **anon public** key (never the `service_role` key).
-4. **Authentication → Sign In / Providers → Email**: keep it enabled. While you are the only user you can turn off **Confirm email** to sign in right after registering; otherwise confirm the email Supabase sends.
-5. **Authentication → URL Configuration**: set **Site URL** to your site address (for the confirmation email link).
+4. **Authentication → Sign In / Providers → Email**: enable **Confirm email** and keep secure email changes enabled. Verify email delivery and the project Auth rate limits in staging. If the project previously auto-confirmed accounts, review existing applicant accounts before rollout. An Auth confirmation timestamp alone does not establish that a previously auto-confirmed applicant received an email.
+5. **Authentication → URL Configuration**: set **Site URL** to the HTTPS ALAB origin. Add the exact `/teacher`, `/admin/invite`, and `/admin/recovery` URLs for that origin to the redirect allowlist.
 
 ## 2. Move the existing data (only if you used the old Firebase version)
 
@@ -31,17 +32,35 @@ npm run migrate-data -- fb-export.json
 
 Paste `supabase/seed.local.sql` into the SQL Editor and run it (after `schema.sql`). Students keep their PINs. The file has names and PINs, so git ignores it; delete it and `fb-export.json` afterwards.
 
-## 3. Make yourself an instructor
+## 3. Configure instructor onboarding
 
-1. Open `/teacher` → **Register** with your email and a password.
-2. In the SQL Editor run the statement at the end of `supabase/schema.sql` (it looks up your email), or the one the "No access yet" screen shows with your user id.
-3. Reload `/teacher` and sign in. You sign in again on every new visit; closing the tab signs you out.
+1. Apply `supabase/schema.sql` before deploying the updated site. Existing instructors, managers, super instructors, and section owners retain their roles. For a fresh deployment, register and confirm the designated portal manager at `/teacher`. In the SQL Editor, explicitly grant that verified account standard teaching membership with `manager = true`, using its Auth UUID. Review any unowned legacy sections before explicitly assigning them to an instructor. Routine instructor approvals use `/admin`.
+2. Set the Supabase Auth **Invite user** email template link to `{{ .RedirectTo }}#token_hash={{ .TokenHash }}`. The seed supplies the exact `/admin/invite` redirect. For operator-assisted password recovery, configure the **Reset password** template to use the exact hosted `/admin/recovery#token_hash={{ .TokenHash }}` URL. Use the pilot project’s own host when testing. Keep Supabase’s regular confirmation link for instructor signups, which returns to `/teacher` and asks the instructor to sign in.
+3. In a secure operator environment, set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and the HTTPS `ALAB_ADMIN_ORIGIN` in your terminal or the project’s git-ignored `.env.local`. The seed reads exported variables first, then `.env.local`, then `.env`. Set `ALAB_ADMIN_EMAIL` to the intended admin’s email and run `node scripts/seed-onboarding-admin.mjs`. Repeat with a different email to add another admin. If the email is already present without a link, verify the intended Auth UUID and run `node scripts/seed-onboarding-admin.mjs adopt <verified-auth-uuid>` with that email configured. Follow the same adoption procedure if invitation linkage failed. An operator can issue a recovery link for the verified intended account when its invitation expires.
+4. Each admin opens their invitation, verifies the link, sets a password, and signs in at `/admin`. Each enrolls a TOTP authenticator with the setup key and confirms a code. Console access is independent of instructor roles. Applicants verify their email, fill in their name and department or unit, and check their status at `/teacher`. Reviewers verify eligibility using the institution’s approved process. Use the directory to suspend or restore ordinary instructors and arrange coverage for owned sections.
+5. Set the institution-approved support email and retention periods in the public build settings shown in `.env.example`. In the SQL Editor, call `public.onboarding_configure_retention(application_days, activity_days)` with those same day counts. Run `select public.onboarding_expire();` on synthetic staging records to verify the policy. Schedule the operator-owned expiry job in Supabase Cron, for example `select cron.schedule('onboarding-expiry', '30 18 * * *', 'select public.onboarding_expire()');`. Check job results. Expiry erases application details, removes old activity, and leaves the account and access state available while required by the workflow.
 
-### More instructors
+### Revoke or restore admin access
 
-They register on `/teacher`, then you run the `insert into public.admins` statement at the end of `supabase/schema.sql` with their email. Each
-instructor sees only their own sections. The page title, term and note are shared, so only the portal's **manager** can change them: that is the
-first instructor (the end of `schema.sql` shows how to pass it on). The salt behind the students' sign-in cannot be changed from the site at all.
+Verify the affected Auth UUID in Supabase. Set `ALAB_ADMIN_ACCESS_REASON` for the audit record and run `node scripts/seed-onboarding-admin.mjs revoke <auth-uuid>`. The account loses console access on its next request. Its instructor privileges, if any, and the other admins’ console access continue independently.
+
+To grant access to that account again, verify its current email and UUID, set `ALAB_ADMIN_EMAIL` and `ALAB_ADMIN_ACCESS_REASON`, and run `node scripts/seed-onboarding-admin.mjs regrant <auth-uuid>`. The admin signs out and starts a fresh password and MFA session. Regular `seed` and `adopt` runs only create or confirm existing grants.
+
+### Grant admin access from the console
+
+An onboarding admin can open **Manage admins** in `/admin` and enter the exact verified email of an existing ALAB account. Confirm the recipient, enter a reason, and verify with your authenticator. The grant appears in **Activity history** with the acting admin and recipient. The recipient starts a fresh password and MFA session to open `/admin`.
+
+The operator commands above handle new-account invitations, revoked memberships, and recovery. Before enabling console grants on live ALAB, verify on staging that Supabase MFA refreshes the same session, that a second submission writes one grant event, and that revoking the acting admin blocks an in-progress grant.
+
+### Admin recovery and replacement
+
+The recovery owner first verifies the admin’s identity out of band. Use Supabase Auth recovery for the same account when possible. If the factor is unavailable, use the verified operator recovery procedure in Supabase to revoke sessions and remove the lost factor before re-enrollment. Check that the new password session again requires an authenticator.
+
+For a handoff that also terminates the departing account’s Auth sessions, verify the replacement account and its confirmed address, set `ALAB_ADMIN_REPLACEMENT_REASON`, and run `node scripts/seed-onboarding-admin.mjs replace <former-auth-uuid> <replacement-auth-uuid>` from the secure operator environment. This changes the two specified memberships, records the handoff, and removes the departing account’s sessions in one transaction. Verify the replacement’s password and MFA sign-in. Verify after any Auth upgrade that removing those session records prevents refresh on hosted Supabase.
+
+### Rollout checks
+
+Run the schema in a staging Supabase project first. An installation with a single existing onboarding admin carries that account forward during the schema update. Deploy the updated `send-pins` Edge Function and the static site against staging. Verify the signup and invite links, MFA, Firebase direct navigation and headers, competing reviewer decisions, and instructor suspension with a second tab and an active quiz. Sign in as two admins, revoke one from the operator environment, and check that their next console request is denied while the other account retains access. Regrant the revoked account and verify that it needs a fresh sign-in. Test that a suspended sender stops before the next provider submission and that student sign-in and section records survive. Ensure the privacy notice matches the configured retention policy before production. If the web deployment needs to be rolled back, keep the updated database and PIN email enforcement while restoring the prior static release.
 
 ## 4. Run and deploy
 
@@ -146,7 +165,7 @@ Sheets mail merge (`mailmerge/README.md`) still works if you prefer to send from
 
 ## How it protects grades
 
-Students have no accounts. Each record is stored under a secret key derived (PBKDF2) from student number + PIN + a private salt. Row level security gives students no access to the `enrollments` table at all; the only door is the `get_record(key)` function, which returns **one** record for a key and never lists. Only accounts in `public.admins` can write, and the app cannot add to that table. Each section has an **owner** (the instructor who created or imported it): an instructor only sees and changes the students, PINs and scores of their own sections, enforced by row level security and by the write functions. An account with `is_super = true` in `public.admins` (set at the end of `schema.sql`) sees every section. Section names and grading schemes stay publicly readable so students can see their breakdown, and the page title/term/salt (`meta`) is shared. Each fact is stored once: a student (number, name, email) is one row in `students` however many sections they are in, a subject (code, description) is one row in `subjects`, and each section points at its subject. A student's PIN, key and scores belong to one enrollment (`enrollments`, one per student per section). Two instructors can teach the same student: the student row is shared, but each instructor sees only the enrollments, PINs and scores of their own sections. Nobody is a "super" instructor unless you set it by hand (see the end of `schema.sql`).
+Students have no accounts. Each record is stored under a secret key derived (PBKDF2) from student number + PIN + a private salt. Row level security gives students no access to the `enrollments` table at all; the only door is the `get_record(key)` function, which returns **one** record for a key and never lists. Only active accounts in `public.admins` can make instructor changes. The onboarding admin grants and revokes ordinary memberships through protected operations. Each section has an **owner** (the instructor who created or imported it): an instructor only sees and changes the students, PINs and scores of their own sections, enforced by row level security and by the write functions. An account with `is_super = true` in `public.admins` (set by the deployment operator) sees every section. Section names and grading schemes stay publicly readable so students can see their breakdown, and the page title/term/salt (`meta`) is shared. Each fact is stored once: a student (number, name, email) is one row in `students` however many sections they are in, a subject (code, description) is one row in `subjects`, and each section points at its subject. A student's PIN, key and scores belong to one enrollment (`enrollments`, one per student per section). Two instructors can teach the same student: the student row is shared, but each instructor sees only the enrollments, PINs and scores of their own sections. Nobody is a "super" instructor unless you set it by hand (see the end of `schema.sql`).
 
 Things to know:
 * **No lockout**: guesses are not rate-limited. Random 6-character PINs (about 887 million combinations) make guessing impractical, but do not replace them with short or easy PINs.

@@ -186,7 +186,7 @@ export default function GradesTab({ db, meta, sections, roster, records, goImpor
       </div>
       <div className="tools noprint">
         <input className="search" type="search" aria-label="Search name or number" placeholder="Search name or number" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="button" className="btn" aria-expanded={filtersOpen} aria-controls="grade-filters" onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="filter" /> Filters{changed > 0 && <span className="count"><span className="sr-only">, </span>{changed}<span className="sr-only"> on</span></span>} <Icon name="down" className="chevron" /></button>
+        <button type="button" className="btn" aria-label={`Filters${changed > 0 ? `, ${changed} on` : ""}`} aria-expanded={filtersOpen} aria-controls="grade-filters" onClick={() => setFiltersOpen(!filtersOpen)}><Icon name="filter" /> Filters{changed > 0 && <span className="count" aria-hidden="true">{changed}</span>} <Icon name="down" className="chevron" /></button>
         <Menu label={exporting ? "Exporting…" : "Export"} icon="download" disabled={exporting || !rows.length} items={FORMATS.map(([id, label]) => ({ id, label, onPick: () => exportReport(id) }))} />
       </div>
       <div className="card filters noprint" id="grade-filters" hidden={!filtersOpen}>

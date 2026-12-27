@@ -9,6 +9,7 @@ import Footer from "./Footer.jsx";
 import Legal from "./screens/Legal.jsx";
 import { isConfigured } from "./supabase.js";
 
+const AdminApp = lazy(() => import("./screens/admin/AdminApp.jsx"));
 const TeacherApp = lazy(() => import("./screens/teacher/TeacherApp.jsx"));
 
 function NotConfigured() {
@@ -30,10 +31,10 @@ const isLegal = (page) => page === "privacy" || page === "terms";
 function Page({ page }) {
   if (isLegal(page)) return <Legal page={page} />;
   if (!isConfigured) return <NotConfigured />;
-  if (page === "teacher") {
+  if (page === "teacher" || page === "admin") {
     return (
       <Suspense fallback={<main className="shell narrow"><Loading /></main>}>
-        <TeacherApp />
+        {page === "admin" ? <AdminApp /> : <TeacherApp />}
       </Suspense>
     );
   }
@@ -51,7 +52,7 @@ function SkipLink() {
   return <button type="button" className="btn primary skip noprint" onClick={go}>Skip to content</button>;
 }
 
-/* page: "student", "teacher", "privacy" or "terms", set by the route (app/…/page.jsx). */
+/* page is set by the route in app/. */
 export default function App({ page = "student" }) {
   return (
     <>

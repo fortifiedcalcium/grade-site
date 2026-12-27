@@ -43,16 +43,16 @@ const STATUS = {
 
 /* What the open quiz pages report, live. Listens only while someone is taking a quiz. Stays empty when the database does not have
    the LIVE STATUS part of supabase/schema.sql yet: the rest of the dashboard works without it. */
-function usePresence(db, on) {
+function usePresence(db, on, realtime) {
   const [presence, setPresence] = useState({});
   const [offset, setOffset] = useState(0);
   useEffect(() => {
-    if (!on || !db || !db.channel) return undefined;
+    if (!on || !db?.from || (realtime && !db.channel)) return undefined;
     let alive = true;
     clockOffset(db).then((ms) => { if (alive) setOffset(ms); });
-    const stop = listen(db, "presence", setPresence, () => {}, 1500);   // read often too, in case live updates are slow or missing: the rows are few and tiny
+    const stop = listen(db, "presence", setPresence, () => {}, 1500, realtime);
     return () => { alive = false; stop(); };
-  }, [db, on]);
+  }, [db, on, realtime]);
   return { presence, offset };
 }
 
@@ -86,14 +86,14 @@ function Live({ live, open }) {
   );
 }
 
-export default function QuizDashboard({ db, quizzes, attempts, students, onOpenQuiz }) {
+export default function QuizDashboard({ db, quizzes, attempts, students, onOpenQuiz, realtime = true }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 2000);   // keeps "time left" moving between database updates
     return () => clearInterval(t);
   }, []);
   const ids = new Set(quizzes.map(([id]) => id));
-  const { presence, offset } = usePresence(db, Object.values(attempts || {}).some((a) => !a.submitted && ids.has(a.quizId)));
+  const { presence, offset } = usePresence(db, Object.values(attempts || {}).some((a) => !a.submitted && ids.has(a.quizId)), realtime);
   // a submit or a new attempt arrives with new data: measure it against the current time
   useEffect(() => { setNow(Date.now()); }, [attempts, quizzes, presence]);
   const d = buildDashboard({ quizzes, attempts, students, presence, now: now + offset });

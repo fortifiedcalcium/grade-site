@@ -260,7 +260,7 @@ const MAX_SCOPED = 50;       // more changed rows than this and the whole table 
    `quiet` sources have no realtime events, because those would carry a student's secret key (see "live updates" in schema.sql). With a
    `pulse`, a function that gives { scope value: fingerprint } is asked every 2 seconds, and only what changed is read again.
    Returns a function that stops listening. */
-export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
+export function listen(db, path, onValueCb, onError, pollMs = POLL_MS, realtime = true) {
   const src = SOURCES[path];
   let rows = new Map();
   let alive = true;
@@ -312,7 +312,7 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     soon();
   };
 
-  let channel = src.quiet ? null : db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
+  let channel = src.quiet || !realtime ? null : db.channel("rt-" + path + "-" + Math.random().toString(36).slice(2));
   if (channel) channel = channel.on("postgres_changes", { event: "*", schema: "public", table: src.table }, (p) => {
     if (src.reload) return changed(p.eventType === "DELETE" ? p.old : p.new);
     const apply = () => { if (p.eventType === "DELETE") rows.delete(pkOf(p.old)); else rows.set(pkOf(p.new), p.new); };
@@ -320,7 +320,7 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
     apply();
     emit();
   });
-  (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });
+  if (channel) (src.also || []).forEach((table) => { channel = channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { full = true; soon(); }); });
   if (channel) channel.subscribe((status) => { if (status === "SUBSCRIBED") { full = true; soon(); } });
 
   let marks = null, asking = false;
@@ -355,8 +355,8 @@ export function listen(db, path, onValueCb, onError, pollMs = POLL_MS) {
 
 /* The roster and the records come from the same table, so they are read once and split, instead of the table being read twice
    for every change. Returns a function that stops listening. */
-export function listenEnrollments(db, onRoster, onRecords, onError) {
-  return listen(db, "enrollments", (v) => { onRoster(v.roster); onRecords(v.records); }, onError);
+export function listenEnrollments(db, onRoster, onRecords, onError, realtime = true) {
+  return listen(db, "enrollments", (v) => { onRoster(v.roster); onRecords(v.records); }, onError, realtime ? POLL_MS : 5000, realtime);
 }
 
 /* How far ahead of this computer the server's clock is, in ms (0 when it cannot be asked). */

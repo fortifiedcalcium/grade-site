@@ -23,7 +23,8 @@ beforeAll(async () => {
     insert into auth.users values ('${ADMIN}', 'a@example.com'), ('${OTHER}', 'b@example.com');`);
   await pg.exec(before + after);
   await pg.exec("--" + part);
-  await pg.exec("--" + part);   // safe to run again
+  await pg.exec("alter publication supabase_realtime add table public.quiz_presence");
+  await pg.exec("--" + part);   // removes the old publication on upgrade
   await pg.exec(`insert into public.admins (user_id) values ('${ADMIN}'), ('${OTHER}');
     insert into public.sections (id, name, owner) values ('s', 'S', '${ADMIN}');
     insert into public.students (student_no, name) values ('1', 'Ana'), ('2', 'Ben');
@@ -65,12 +66,12 @@ describe("live quiz status in the database", () => {
   });
   it("stays out of the live updates: a deleted row would send the student's secret key to every listener", async () => {
     await as(null);
-    await pg.exec("alter publication supabase_realtime add table public.quiz_presence, public.quiz_attempts");   // as an older database has it
+    await pg.exec("alter publication supabase_realtime set table public.quiz_presence, public.quiz_attempts, public.students, public.enrollments, public.quizzes");   // as an older database has it
     const live = sql.split("-- BEGIN LIVE UPDATES")[1].split("-- END LIVE UPDATES")[0];
     await pg.exec("--" + live);
     await pg.exec("--" + live);
     const tables = (await pg.query("select tablename as t from pg_publication_tables where pubname = 'supabase_realtime' order by 1")).rows.map((r) => r.t);
-    expect(tables).toEqual(["enrollments", "meta", "quizzes", "sections", "students", "subjects"]);
+    expect(tables).toEqual(["meta", "sections", "subjects"]);
     const keys = (await pg.query(`select a.attname as c from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
       where i.indisprimary and i.indrelid in (select (schemaname || '.' || tablename)::regclass from pg_publication_tables where pubname = 'supabase_realtime')`)).rows.map((r) => r.c);
     expect(keys).not.toContain("key");   // nor may any other table that is live have the key in its primary key

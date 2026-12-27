@@ -257,7 +257,7 @@ function QuizEditor({ db, id, initial, section, roster, records, attempts, isNew
   );
 }
 
-export default function QuizzesTab({ db, sections, quizzes, attempts, records }) {
+export default function QuizzesTab({ db, sections, quizzes, attempts, records, realtime }) {
   const picker = useSectionPicker(sections);
   const secId = picker.activeId;
   const [draft, setDraft] = useState(null);
@@ -283,7 +283,7 @@ export default function QuizzesTab({ db, sections, quizzes, attempts, records })
         <button type="button" className="btn primary" disabled={!secId || !!draft} onClick={() => { setDraft({ id: newQuizId(), quiz: blankQuiz(secId) }); setView("manage"); }}><Icon name="plus" /> New quiz</button>
       </div>
       {Object.keys(sections).length === 0 && <Empty>No sections yet. Add one in Settings first.</Empty>}
-      {view === "dashboard" && secId && <QuizDashboard key={secId} db={db} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}
+      {view === "dashboard" && secId && <QuizDashboard key={secId} db={db} realtime={realtime} quizzes={list} attempts={attempts} students={students} onOpenQuiz={(id) => { setView("manage"); setJump(id); }} />}
       {/* kept on the page while hidden, so switching views never throws away unsaved edits */}
       <div hidden={view !== "manage"}>
         {draft && draft.quiz.sec === secId && (
